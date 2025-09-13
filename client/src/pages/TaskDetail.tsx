@@ -8,6 +8,14 @@ import CommentsPanel from '../components/CommentsPanel';
 import SegmentComments from '../components/SegmentComments';
 import GlossaryHighlighter from '../components/GlossaryHighlighter';
 import TranslationMemorySuggestions from '../components/TranslationMemorySuggestions';
+import { EditorPage } from '@/components/templates/editor-page';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { ArrowLeft, MessageSquare, History, Download, Upload, Save, CheckCircle, AlertCircle, FileText, Users, Clock } from 'lucide-react';
+import { toast } from 'sonner';
 
 export default function TaskDetail() {
   const { projectId, taskId } = useParams<{ projectId: string; taskId: string }>();
@@ -17,8 +25,6 @@ export default function TaskDetail() {
   const [isVersionsDrawerOpen, setIsVersionsDrawerOpen] = useState(false);
   const [showCommentsPanel, setShowCommentsPanel] = useState(false);
   const [openSegmentComments, setOpenSegmentComments] = useState<string | null>(null);
-  const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: 'success' | 'error' | 'warning' }>>([]);
-  
   // For now, use a hardcoded current user - in a real app this would come from auth
   const currentUser = 'user@example.com';
 
@@ -77,10 +83,10 @@ export default function TaskDetail() {
       document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
       
-      addToast('DOCX exported successfully!', 'success');
+      toast.success('DOCX exported successfully!');
     },
     onError: (error: any) => {
-      addToast(`Export failed: ${error.response?.data?.error || 'Unknown error'}`, 'error');
+      toast.error(`Export failed: ${error.response?.data?.error || 'Unknown error'}`);
     },
   });
 
@@ -96,21 +102,16 @@ export default function TaskDetail() {
         message += ` Warnings: ${result.warnings.join(', ')}`;
       }
       
-      addToast(message, result.warnings && result.warnings.length > 0 ? 'warning' : 'success');
+      if (result.warnings && result.warnings.length > 0) {
+        toast.warning(message);
+      } else {
+        toast.success(message);
+      }
     },
     onError: (error: any) => {
-      addToast(`Import failed: ${error.response?.data?.error || 'Unknown error'}`, 'error');
+      toast.error(`Import failed: ${error.response?.data?.error || 'Unknown error'}`);
     },
   });
-
-  // Toast management
-  const addToast = useCallback((message: string, type: 'success' | 'error' | 'warning') => {
-    const id = Date.now().toString();
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts(prev => prev.filter(toast => toast.id !== id));
-    }, 5000);
-  }, []);
 
   const handleMemorySuggestion = useCallback((segmentId: string, suggestion: TranslationMemoryMatch) => {
     setEditingSegments(prev => ({
@@ -118,8 +119,8 @@ export default function TaskDetail() {
       [segmentId]: suggestion.targetSegment,
     }));
     setHasUnsavedChanges(true);
-    addToast(`Applied translation memory suggestion (${Math.round(suggestion.similarity * 100)}% match)`, 'success');
-  }, [addToast]);
+    toast.success(`Applied translation memory suggestion (${Math.round(suggestion.similarity * 100)}% match)`);
+  }, []);
 
   const handleSegmentChange = useCallback((segmentId: string, value: string) => {
     setEditingSegments(prev => ({ ...prev, [segmentId]: value }));
@@ -164,7 +165,7 @@ export default function TaskDetail() {
     const file = event.target.files?.[0];
     if (file) {
       if (file.type !== 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
-        addToast('Please select a valid DOCX file', 'error');
+        toast.error('Please select a valid DOCX file');
         return;
       }
       importDocxMutation.mutate(file);
@@ -174,188 +175,183 @@ export default function TaskDetail() {
   };
 
   if (taskLoading || segmentsLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="text-center py-8">Loading task...</div>
-        </div>
-      </div>
-    );
+    return <div className="text-center py-8">Loading task...</div>;
   }
 
   if (taskError || segmentsError) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="text-center py-8 text-red-600">Error loading task or segments</div>
-        </div>
-      </div>
-    );
+    return <div className="text-center py-8 text-red-600">Error loading task or segments</div>;
   }
 
   if (!taskData || !segmentsData) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-          <div className="text-center py-8">Task or segments not found</div>
-        </div>
-      </div>
-    );
+    return <div className="text-center py-8">Task or segments not found</div>;
   }
 
   const { task } = taskData;
   const { segments, hasMisalignment } = segmentsData;
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
-        <div className="mb-8">
-          <Link 
-            to={`/projects/${projectId}`} 
-            className="text-blue-600 hover:text-blue-800 mb-4 inline-block"
-          >
-            ← Back to Project
-          </Link>
-          
-          {/* Sticky Header */}
-          <div className="bg-white rounded-lg shadow-sm border p-6 sticky top-4 z-10">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-4">
-                <h1 className="text-2xl font-bold text-gray-900">
-                  {task.language.toUpperCase()} Translation
-                </h1>
-                <span className={`px-3 py-1 rounded-full text-sm font-medium ${
-                  task.status === 'NEW' ? 'bg-gray-200 text-gray-800' :
-                  task.status === 'MT_DONE' ? 'bg-yellow-200 text-yellow-800' :
-                  task.status === 'IN_REVIEW' ? 'bg-blue-200 text-blue-800' :
-                  'bg-green-200 text-green-800'
-                }`}>
-                  {task.status}
-                </span>
-                {hasMisalignment && (
-                  <span className="px-3 py-1 rounded-full text-sm font-medium bg-orange-200 text-orange-800">
-                    ⚠️ Misalignment
-                  </span>
-                )}
-              </div>
-              
-              <div className="flex items-center space-x-3">
-                {hasUnsavedChanges && (
-                  <span className="text-sm text-orange-600">Unsaved changes</span>
-                )}
-                <button
-                  onClick={() => setIsVersionsDrawerOpen(true)}
-                  className="px-4 py-2 bg-gray-600 text-white rounded-md hover:bg-gray-700"
-                >
-                  Versions
-                </button>
-                <button
-                  onClick={() => setShowCommentsPanel(!showCommentsPanel)}
-                  className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700"
-                >
-                  Comments
-                </button>
-                <button
-                  onClick={handleExportDocx}
-                  disabled={exportDocxMutation.isPending}
-                  className="px-4 py-2 bg-purple-600 text-white rounded-md hover:bg-purple-700 disabled:opacity-50"
-                >
-                  {exportDocxMutation.isPending ? 'Exporting...' : '📄 Export DOCX'}
-                </button>
-                <label className="px-4 py-2 bg-orange-600 text-white rounded-md hover:bg-orange-700 cursor-pointer disabled:opacity-50">
-                  {importDocxMutation.isPending ? 'Importing...' : '📤 Import DOCX'}
-                  <input
-                    type="file"
-                    accept=".docx"
-                    onChange={handleImportDocx}
-                    className="hidden"
-                    disabled={importDocxMutation.isPending}
-                  />
-                </label>
-                <button
-                  onClick={handleSaveAll}
-                  disabled={!hasUnsavedChanges || saveAllMutation.isPending}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {saveAllMutation.isPending ? 'Saving...' : 'Save All'}
-                </button>
-                {task.status === 'MT_DONE' && (
-                  <button
-                    onClick={handleMarkInReview}
-                    disabled={updateTaskMutation.isPending}
-                    className="px-4 py-2 bg-yellow-600 text-white rounded-md hover:bg-yellow-700 disabled:opacity-50"
-                  >
-                    Mark In Review
-                  </button>
-                )}
-                {task.status === 'IN_REVIEW' && (
-                  <button
-                    onClick={handleMarkComplete}
-                    disabled={updateTaskMutation.isPending}
-                    className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50"
-                  >
-                    Mark Complete
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
+  const breadcrumbs = [
+    { label: 'Projects', href: '/' },
+    { label: 'Project', href: `/projects/${projectId}` },
+    { label: `${task.language.toUpperCase()} Translation`, href: `/projects/${projectId}/tasks/${taskId}` }
+  ];
 
-        {/* Two Column Layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Source Segments (Left Column) */}
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-gray-900">Source Text</h2>
-            <div className="space-y-3">
-              {segments.map((segment, index) => (
-                <div key={segment.id} className="bg-white rounded-lg border p-4">
+  const toolbarActions = (
+    <div className="flex items-center gap-2">
+      {hasUnsavedChanges && (
+        <Badge variant="outline" className="text-orange-600 border-orange-200">
+          <AlertCircle className="h-3 w-3 mr-1" />
+          Unsaved changes
+        </Badge>
+      )}
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setIsVersionsDrawerOpen(true)}
+      >
+        <History className="h-4 w-4 mr-2" />
+        Versions
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => setShowCommentsPanel(!showCommentsPanel)}
+      >
+        <MessageSquare className="h-4 w-4 mr-2" />
+        Comments
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleExportDocx}
+        disabled={exportDocxMutation.isPending}
+      >
+        <Download className="h-4 w-4 mr-2" />
+        {exportDocxMutation.isPending ? 'Exporting...' : 'Export DOCX'}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        asChild
+      >
+        <label className="cursor-pointer">
+          <Upload className="h-4 w-4 mr-2" />
+          {importDocxMutation.isPending ? 'Importing...' : 'Import DOCX'}
+          <input
+            type="file"
+            accept=".docx"
+            onChange={handleImportDocx}
+            className="hidden"
+            disabled={importDocxMutation.isPending}
+          />
+        </label>
+      </Button>
+      <Button
+        size="sm"
+        onClick={handleSaveAll}
+        disabled={!hasUnsavedChanges || saveAllMutation.isPending}
+      >
+        <Save className="h-4 w-4 mr-2" />
+        {saveAllMutation.isPending ? 'Saving...' : 'Save All'}
+      </Button>
+      {task.status === 'MT_DONE' && (
+        <Button
+          variant="default"
+          size="sm"
+          onClick={handleMarkInReview}
+          disabled={updateTaskMutation.isPending}
+        >
+          <CheckCircle className="h-4 w-4 mr-2" />
+          Mark In Review
+        </Button>
+      )}
+      {task.status === 'IN_REVIEW' && (
+        <Button
+          variant="default"
+          size="sm"
+          onClick={handleMarkComplete}
+          disabled={updateTaskMutation.isPending}
+        >
+          <CheckCircle className="h-4 w-4 mr-2" />
+          Mark Complete
+        </Button>
+      )}
+    </div>
+  );
+
+  return (
+    <EditorPage
+      title={`${task.language.toUpperCase()} Translation`}
+      breadcrumbs={breadcrumbs}
+      toolbarActions={toolbarActions}
+      leftPane={
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Source Text</h2>
+            <Badge variant="secondary">{segments.length} segments</Badge>
+          </div>
+          <div className="space-y-3">
+            {segments.map((segment, index) => (
+              <Card key={segment.id}>
+                <CardContent className="p-4">
                   <div className="flex items-start space-x-3">
-                    <span className="flex-shrink-0 w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center text-sm font-medium text-gray-600">
+                    <Badge variant="outline" className="flex-shrink-0">
                       {index + 1}
-                    </span>
+                    </Badge>
                     <div className="flex-1 min-w-0">
                       <GlossaryHighlighter
                         text={segment.sourceText}
                         projectId={projectId!}
                         language={taskData?.language || ''}
-                        className="text-gray-900 leading-relaxed"
+                        className="text-foreground leading-relaxed"
                       />
                     </div>
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="sm"
                       onClick={() => setOpenSegmentComments(segment.id)}
-                      className="flex-shrink-0 px-3 py-1 text-sm bg-gray-100 text-gray-600 rounded hover:bg-gray-200"
                     >
-                      💬
-                    </button>
+                      <MessageSquare className="h-4 w-4" />
+                    </Button>
                   </div>
-                </div>
-              ))}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      }
+      rightPane={
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-lg font-semibold">Translation</h2>
+            <div className="flex items-center gap-2">
+              <Badge variant="secondary">
+                {segments.filter(s => s.targetText && s.targetText.trim()).length} translated
+              </Badge>
+              {Object.keys(editingSegments).length > 0 && (
+                <Badge variant="outline" className="text-orange-600">
+                  {Object.keys(editingSegments).length} pending
+                </Badge>
+              )}
             </div>
           </div>
-
-          {/* Target Segments (Right Column) */}
-          <div className="space-y-4">
-            <h2 className="text-lg font-semibold text-gray-900">Translation</h2>
-            <div className="space-y-3">
-              {segments.map((segment, index) => {
-                const isEditing = segment.id in editingSegments;
-                const currentValue = isEditing ? editingSegments[segment.id] : (segment.targetText || '');
-                const hasChanges = isEditing && currentValue !== (segment.targetText || '');
-                
-                return (
-                  <div key={segment.id} className="bg-white rounded-lg border p-4">
+          <div className="space-y-3">
+            {segments.map((segment, index) => {
+              const isEditing = segment.id in editingSegments;
+              const currentValue = isEditing ? editingSegments[segment.id] : (segment.targetText || '');
+              const hasChanges = isEditing && currentValue !== (segment.targetText || '');
+              
+              return (
+                <Card key={segment.id}>
+                  <CardContent className="p-4">
                     <div className="flex items-start space-x-3">
-                      <span className="flex-shrink-0 w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center text-sm font-medium text-blue-600">
+                      <Badge variant="outline" className="flex-shrink-0">
                         {index + 1}
-                      </span>
+                      </Badge>
                       <div className="flex-1 min-w-0 relative">
-                        <textarea
+                        <Textarea
                           value={currentValue}
                           onChange={(e) => handleSegmentChange(segment.id, e.target.value)}
-                          className="w-full p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
-                          rows={Math.max(2, Math.ceil(segment.sourceText.length / 50))}
+                          className="min-h-[80px] resize-none"
                           placeholder="Enter translation..."
                         />
                         
@@ -366,113 +362,93 @@ export default function TaskDetail() {
                             projectId={projectId!}
                             language={taskData?.language || ''}
                             onSelectSuggestion={(suggestion) => handleMemorySuggestion(segment.id, suggestion)}
-                            className="absolute top-full left-0 right-0"
+                            className="absolute top-full left-0 right-0 z-10"
                           />
                         )}
                         
                         {hasChanges && (
                           <div className="mt-2 flex justify-end">
-                            <button
+                            <Button
+                              size="sm"
                               onClick={() => handleSaveSegment(segment.id)}
                               disabled={updateSegmentMutation.isPending}
-                              className="px-3 py-1 bg-green-600 text-white text-sm rounded hover:bg-green-700 disabled:opacity-50"
                             >
+                              <Save className="h-3 w-3 mr-1" />
                               Save
-                            </button>
+                            </Button>
                           </div>
                         )}
                       </div>
-                      <button
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         onClick={() => setOpenSegmentComments(segment.id)}
-                        className="flex-shrink-0 px-3 py-1 text-sm bg-gray-100 text-gray-600 rounded hover:bg-gray-200"
                       >
-                        💬
-                      </button>
+                        <MessageSquare className="h-4 w-4" />
+                      </Button>
                     </div>
-                  </div>
-                );
-              })}
-            </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </div>
-
-        {/* Summary */}
-        <div className="mt-8 bg-white rounded-lg border p-6">
-          <h3 className="text-lg font-semibold text-gray-900 mb-4">Summary</h3>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="text-center">
-              <div className="text-2xl font-bold text-gray-900">{segments.length}</div>
-              <div className="text-sm text-gray-500">Total Segments</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-blue-600">
-                {segments.filter(s => s.targetText && s.targetText.trim()).length}
+      }
+      summary={
+        <Card>
+          <CardHeader>
+            <CardTitle>Translation Summary</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="text-center">
+                <div className="text-2xl font-bold text-foreground">{segments.length}</div>
+                <div className="text-sm text-muted-foreground">Total Segments</div>
               </div>
-              <div className="text-sm text-gray-500">Translated</div>
-            </div>
-            <div className="text-center">
-              <div className="text-2xl font-bold text-orange-600">
-                {Object.keys(editingSegments).length}
+              <div className="text-center">
+                <div className="text-2xl font-bold text-blue-600">
+                  {segments.filter(s => s.targetText && s.targetText.trim()).length}
+                </div>
+                <div className="text-sm text-muted-foreground">Translated</div>
               </div>
-              <div className="text-sm text-gray-500">Pending Changes</div>
+              <div className="text-center">
+                <div className="text-2xl font-bold text-orange-600">
+                  {Object.keys(editingSegments).length}
+                </div>
+                <div className="text-sm text-muted-foreground">Pending Changes</div>
+              </div>
             </div>
-          </div>
-        </div>
-
-        {/* Comments Panel */}
-        {showCommentsPanel && (
-          <div className="mt-6">
-            <CommentsPanel
-              taskId={taskId!}
-              currentUser={currentUser}
-            />
-          </div>
-        )}
-
-        {/* Versions Drawer */}
-        <VersionsDrawer
-          taskId={taskId!}
-          isOpen={isVersionsDrawerOpen}
-          onClose={() => setIsVersionsDrawerOpen(false)}
-        />
-
-        {/* Segment Comments Modal */}
-        {openSegmentComments && (
-          <SegmentComments
+          </CardContent>
+        </Card>
+      }
+    >
+      {/* Comments Panel */}
+      {showCommentsPanel && (
+        <div className="mt-6">
+          <CommentsPanel
             taskId={taskId!}
-            segmentId={openSegmentComments}
             currentUser={currentUser}
-            isOpen={!!openSegmentComments}
-            onClose={() => setOpenSegmentComments(null)}
           />
-        )}
-
-        {/* Toast Notifications */}
-        <div className="fixed top-4 right-4 z-50 space-y-2">
-          {toasts.map((toast) => (
-            <div
-              key={toast.id}
-              className={`px-4 py-3 rounded-md shadow-lg max-w-sm ${
-                toast.type === 'success'
-                  ? 'bg-green-100 text-green-800 border border-green-200'
-                  : toast.type === 'error'
-                  ? 'bg-red-100 text-red-800 border border-red-200'
-                  : 'bg-yellow-100 text-yellow-800 border border-yellow-200'
-              }`}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-sm font-medium">{toast.message}</span>
-                <button
-                  onClick={() => setToasts(prev => prev.filter(t => t.id !== toast.id))}
-                  className="ml-2 text-gray-400 hover:text-gray-600"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          ))}
         </div>
-      </div>
-    </div>
+      )}
+
+      {/* Versions Drawer */}
+      <VersionsDrawer
+        taskId={taskId!}
+        isOpen={isVersionsDrawerOpen}
+        onClose={() => setIsVersionsDrawerOpen(false)}
+      />
+
+      {/* Segment Comments Modal */}
+      {openSegmentComments && (
+        <SegmentComments
+          taskId={taskId!}
+          segmentId={openSegmentComments}
+          currentUser={currentUser}
+          isOpen={!!openSegmentComments}
+          onClose={() => setOpenSegmentComments(null)}
+        />
+      )}
+    </EditorPage>
   );
 }

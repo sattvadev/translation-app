@@ -3,6 +3,14 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { projectsApi } from '../api/client';
 import { CreateProjectRequest } from '../types';
+import { ListPage } from '@/components/templates/list-page';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Calendar, FolderOpen, Plus } from 'lucide-react';
 
 export default function ProjectsPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -30,101 +38,102 @@ export default function ProjectsPage() {
     }
   };
 
-  if (isLoading) return <div className="text-center py-8">Loading projects...</div>;
-  if (error) return <div className="text-center py-8 text-red-600">Error loading projects</div>;
+  const renderProjectCard = (project: any) => (
+    <Link key={project.id} to={`/projects/${project.id}`} className="block">
+      <Card className="h-full hover:shadow-md transition-shadow">
+        <CardHeader>
+          <div className="flex items-start justify-between">
+            <div className="space-y-1">
+              <CardTitle className="text-lg">{project.title}</CardTitle>
+              <CardDescription className="flex items-center gap-2">
+                <FolderOpen className="h-4 w-4" />
+                {project.name}
+              </CardDescription>
+            </div>
+            <Badge variant="secondary">{project.taskCount} tasks</Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <Calendar className="h-4 w-4" />
+            {new Date(project.createdAt).toLocaleDateString()}
+          </div>
+        </CardContent>
+      </Card>
+    </Link>
+  );
 
   return (
-    <div>
-      <div className="flex justify-between items-center mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">Projects</h1>
-        <button
-          onClick={() => setShowCreateForm(true)}
-          className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
-        >
-          Create Project
-        </button>
-      </div>
-
-      {showCreateForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg w-96">
-            <h2 className="text-xl font-semibold mb-4">Create New Project</h2>
-            <form onSubmit={handleSubmit}>
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Name
-                </label>
-                <input
-                  type="text"
+    <ListPage
+      title="Projects"
+      description="Manage your translation projects"
+      primaryAction={
+        <Dialog open={showCreateForm} onOpenChange={setShowCreateForm}>
+          <DialogTrigger asChild>
+            <Button>
+              <Plus className="h-4 w-4 mr-2" />
+              Create Project
+            </Button>
+          </DialogTrigger>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Create New Project</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="name">Name</Label>
+                <Input
+                  id="name"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="project-name"
                   required
                 />
               </div>
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Title
-                </label>
-                <input
-                  type="text"
+              <div className="space-y-2">
+                <Label htmlFor="title">Title</Label>
+                <Input
+                  id="title"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
                   placeholder="Project Title"
                   required
                 />
               </div>
               <div className="flex justify-end space-x-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
                   onClick={() => setShowCreateForm(false)}
-                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
                 >
                   Cancel
-                </button>
-                <button
+                </Button>
+                <Button
                   type="submit"
                   disabled={createProjectMutation.isPending}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
                 >
                   {createProjectMutation.isPending ? 'Creating...' : 'Create'}
-                </button>
+                </Button>
               </div>
             </form>
-          </div>
-        </div>
-      )}
-
-      <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {projectsData?.projects.map((project) => (
-          <Link
-            key={project.id}
-            to={`/projects/${project.id}`}
-            className="bg-white p-6 rounded-lg shadow hover:shadow-md transition-shadow"
-          >
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">{project.title}</h3>
-            <p className="text-sm text-gray-600 mb-4">{project.name}</p>
-            <div className="flex justify-between items-center text-sm text-gray-500">
-              <span>{project.taskCount} tasks</span>
-              <span>{new Date(project.createdAt).toLocaleDateString()}</span>
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      {projectsData?.projects.length === 0 && (
-        <div className="text-center py-12">
-          <p className="text-gray-500 mb-4">No projects yet</p>
-          <button
-            onClick={() => setShowCreateForm(true)}
-            className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700"
-          >
+          </DialogContent>
+        </Dialog>
+      }
+      data={projectsData?.projects || []}
+      isLoading={isLoading}
+      error={error}
+      renderItem={renderProjectCard}
+      emptyState={{
+        title: "No projects yet",
+        description: "Get started by creating your first translation project",
+        action: (
+          <Button onClick={() => setShowCreateForm(true)}>
+            <Plus className="h-4 w-4 mr-2" />
             Create your first project
-          </button>
-        </div>
-      )}
-    </div>
+          </Button>
+        )
+      }}
+      gridLayout
+    />
   );
 }

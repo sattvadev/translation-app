@@ -6,6 +6,17 @@ import { CreateSourceDocumentRequest, CreateTasksRequest, TranslateRequest } fro
 import LanguagePicker from '../components/LanguagePicker';
 import ActivityTimeline from '../components/ActivityTimeline';
 import GlossaryManager from '../components/GlossaryManager';
+import { DetailPage } from '@/components/templates/detail-page';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Separator } from '@/components/ui/separator';
+import { ArrowLeft, FileText, Plus, Upload, Users, Calendar, Globe } from 'lucide-react';
 
 export default function ProjectDetail() {
   const { id } = useParams<{ id: string }>();
@@ -144,369 +155,373 @@ export default function ProjectDetail() {
 
   const { project } = projectData;
 
+  const breadcrumbs = [
+    { label: 'Projects', href: '/' },
+    { label: project.title, href: `/projects/${project.id}` }
+  ];
+
+  const metaItems = [
+    { label: 'Created', value: new Date(project.createdAt).toLocaleDateString(), icon: Calendar },
+    { label: 'Tasks', value: project.taskCount.toString(), icon: FileText },
+    { label: 'Name', value: project.name, icon: Globe }
+  ];
+
   return (
-    <div>
-      <div className="mb-8">
-        <Link to="/" className="text-blue-600 hover:text-blue-800 mb-4 inline-block">
-          ← Back to Projects
-        </Link>
-        <h1 className="text-3xl font-bold text-gray-900">{project.title}</h1>
-        <p className="text-gray-600 mt-2">{project.name}</p>
-        <p className="text-sm text-gray-500 mt-2">
-          Created: {new Date(project.createdAt).toLocaleDateString()}
-        </p>
-      </div>
+    <DetailPage
+      title={project.title}
+      description={project.name}
+      breadcrumbs={breadcrumbs}
+      metaItems={metaItems}
+      actions={
+        <div className="flex gap-2">
+          <Dialog open={showSourceForm} onOpenChange={setShowSourceForm}>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <Upload className="h-4 w-4 mr-2" />
+                Add Source
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+              <DialogHeader>
+                <DialogTitle>Add Source Document</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleSourceSubmit} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="language">Language</Label>
+                  <Input
+                    id="language"
+                    value={sourceFormData.language}
+                    onChange={(e) => setSourceFormData({ ...sourceFormData, language: e.target.value })}
+                    placeholder="en"
+                    required
+                  />
+                </div>
 
-      {/* Tab Navigation */}
-      <div className="border-b border-gray-200">
-        <nav className="-mb-px flex space-x-8">
-          <button
-            onClick={() => setActiveTab('overview')}
-            className={`py-2 px-1 border-b-2 font-medium text-sm ${
-              activeTab === 'overview'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            Overview
-          </button>
-          <button
-            onClick={() => setActiveTab('activities')}
-            className={`py-2 px-1 border-b-2 font-medium text-sm ${
-              activeTab === 'activities'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            Activity Timeline
-          </button>
-          <button
-            onClick={() => setActiveTab('glossary')}
-            className={`py-2 px-1 border-b-2 font-medium text-sm ${
-              activeTab === 'glossary'
-                ? 'border-blue-500 text-blue-600'
-                : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-            }`}
-          >
-            Glossary
-          </button>
-        </nav>
-      </div>
+                <div className="space-y-2">
+                  <Label>Input Method</Label>
+                  <div className="grid grid-cols-3 gap-2">
+                    <Button
+                      type="button"
+                      variant={sourceFormData.mode === 'paste' ? 'default' : 'outline'}
+                      onClick={() => setSourceFormData({ ...sourceFormData, mode: 'paste' })}
+                      className="h-auto p-3"
+                    >
+                      📝 Paste Text
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={sourceFormData.mode === 'txt' ? 'default' : 'outline'}
+                      onClick={() => setSourceFormData({ ...sourceFormData, mode: 'txt' })}
+                      className="h-auto p-3"
+                    >
+                      📄 TXT File
+                    </Button>
+                    <Button
+                      type="button"
+                      variant={sourceFormData.mode === 'docx' ? 'default' : 'outline'}
+                      onClick={() => setSourceFormData({ ...sourceFormData, mode: 'docx' })}
+                      className="h-auto p-3"
+                    >
+                      📋 DOCX File
+                    </Button>
+                  </div>
+                </div>
 
-      {/* Tab Content */}
-      {activeTab === 'overview' && (
-        <div className="grid gap-8 lg:grid-cols-2">
-        {/* Source Documents */}
-        <div className="bg-white p-6 rounded-lg shadow">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-semibold">Source Documents</h2>
-            <button
-              onClick={() => setShowSourceForm(true)}
-              className="bg-green-600 text-white px-3 py-1 rounded text-sm hover:bg-green-700"
-            >
-              Add Source
-            </button>
-          </div>
-          
-          {project.documents.filter(doc => doc.kind === 'SOURCE').length === 0 ? (
-            <p className="text-gray-500 text-sm">No source documents yet</p>
-          ) : (
-            <div className="space-y-3">
-              {project.documents
-                .filter(doc => doc.kind === 'SOURCE')
-                .map((doc) => (
-                  <div key={doc.id} className="p-4 bg-gray-50 rounded-lg border">
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <p className="font-medium text-gray-900">
-                          {doc.originalFileName || 'Pasted Text'}
-                        </p>
-                        <p className="text-sm text-gray-600">Language: {doc.language}</p>
-                      </div>
-                      <span className="text-xs text-gray-500">
-                        {new Date(doc.createdAt).toLocaleDateString()}
-                      </span>
-                    </div>
-                    {doc.documentText && (
-                      <div className="mt-3">
-                        <p className="text-xs text-gray-500 mb-1">Preview:</p>
-                        <div className="bg-white p-3 rounded border text-sm text-gray-700 max-h-32 overflow-y-auto">
-                          {doc.documentText.text.split('\n').slice(0, 10).join('\n')}
-                          {doc.documentText.text.split('\n').length > 10 && (
-                            <span className="text-gray-400">...</span>
-                          )}
-                        </div>
-                      </div>
+                {sourceFormData.mode === 'paste' && (
+                  <div className="space-y-2">
+                    <Label htmlFor="text">Text Content</Label>
+                    <Textarea
+                      id="text"
+                      value={sourceFormData.text || ''}
+                      onChange={(e) => setSourceFormData({ ...sourceFormData, text: e.target.value })}
+                      placeholder="Paste your text here..."
+                      rows={8}
+                      required
+                    />
+                  </div>
+                )}
+
+                {(sourceFormData.mode === 'txt' || sourceFormData.mode === 'docx') && (
+                  <div className="space-y-2">
+                    <Label htmlFor="file">Upload {sourceFormData.mode === 'txt' ? 'TXT' : 'DOCX'} File</Label>
+                    <Input
+                      id="file"
+                      type="file"
+                      accept={sourceFormData.mode === 'txt' ? '.txt' : '.docx'}
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setSourceFormData({ 
+                            ...sourceFormData, 
+                            originalFileName: file.name,
+                            file: file 
+                          });
+                        }
+                      }}
+                      required
+                    />
+                    {sourceFormData.originalFileName && (
+                      <p className="text-sm text-muted-foreground">
+                        Selected: {sourceFormData.originalFileName}
+                      </p>
                     )}
                   </div>
-                ))}
-            </div>
-          )}
-        </div>
+                )}
 
-        {/* Translation */}
-        {project.documents.some(doc => doc.kind === 'SOURCE' && doc.documentText) && (
-          <LanguagePicker
-            onTranslate={handleTranslate}
-            isTranslating={translateMutation.isPending}
-            translationResults={translationResults}
-          />
-        )}
+                <div className="flex justify-end space-x-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowSourceForm(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={createSourceMutation.isPending}
+                  >
+                    {createSourceMutation.isPending ? 'Uploading...' : 'Upload'}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
 
-        {/* Tasks */}
-        <div className="bg-white p-6 rounded-lg shadow">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-xl font-semibold">Tasks</h2>
-            <button
-              onClick={() => setShowTasksForm(true)}
-              className="bg-blue-600 text-white px-3 py-1 rounded text-sm hover:bg-blue-700"
-            >
-              Add Tasks
-            </button>
-          </div>
-          
-          {project.tasks.length === 0 ? (
-            <p className="text-gray-500 text-sm">No tasks yet</p>
-          ) : (
-            <div className="space-y-2">
-              {project.tasks.map((task) => (
-                <Link
-                  key={task.id}
-                  to={`/projects/${project.id}/tasks/${task.id}`}
-                  className="block p-3 bg-gray-50 rounded hover:bg-gray-100"
-                >
-                  <div className="flex justify-between items-center">
-                    <div>
-                      <p className="font-medium">{task.language}</p>
-                      <p className="text-sm text-gray-600">{task.assignees.length} assignees</p>
-                    </div>
-                    <span className={`px-2 py-1 rounded text-xs ${
-                      task.status === 'NEW' ? 'bg-gray-200 text-gray-800' :
-                      task.status === 'MT_DONE' ? 'bg-yellow-200 text-yellow-800' :
-                      task.status === 'IN_REVIEW' ? 'bg-blue-200 text-blue-800' :
-                      'bg-green-200 text-green-800'
-                    }`}>
-                      {task.status}
-                    </span>
+          <Dialog open={showTasksForm} onOpenChange={setShowTasksForm}>
+            <DialogTrigger asChild>
+              <Button>
+                <Plus className="h-4 w-4 mr-2" />
+                Add Tasks
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Add Tasks</DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleTasksSubmit} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="languages">Languages</Label>
+                  <div className="flex space-x-2">
+                    <Input
+                      id="languages"
+                      value={newLanguage}
+                      onChange={(e) => setNewLanguage(e.target.value)}
+                      placeholder="es"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={addLanguage}
+                    >
+                      Add
+                    </Button>
                   </div>
-                </Link>
-              ))}
-            </div>
-          )}
+                  <div className="space-y-1">
+                    {tasksFormData.languages.map((lang) => (
+                      <div key={lang} className="flex justify-between items-center p-2 bg-muted rounded">
+                        <span>{lang}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => removeLanguage(lang)}
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex justify-end space-x-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setShowTasksForm(false)}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={createTasksMutation.isPending || tasksFormData.languages.length === 0}
+                  >
+                    {createTasksMutation.isPending ? 'Creating...' : 'Create Tasks'}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
         </div>
+      }
+    >
+      <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as any)}>
+        <TabsList>
+          <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="activities">Activity Timeline</TabsTrigger>
+          <TabsTrigger value="glossary">Glossary</TabsTrigger>
+        </TabsList>
 
-        {/* Source Document Form */}
-      {showSourceForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <h2 className="text-xl font-semibold mb-4">Add Source Document</h2>
-            <form onSubmit={handleSourceSubmit}>
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Language
-                </label>
-                <input
-                  type="text"
-                  value={sourceFormData.language}
-                  onChange={(e) => setSourceFormData({ ...sourceFormData, language: e.target.value })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
-                  placeholder="en"
-                  required
-                />
-              </div>
+        <TabsContent value="overview" className="space-y-6">
+          <div className="grid gap-6 lg:grid-cols-2">
+            {/* Source Documents */}
+            <Card>
+              <CardHeader>
+                <CardTitle>Source Documents</CardTitle>
+                <CardDescription>
+                  {project.documents.filter(doc => doc.kind === 'SOURCE').length === 0 
+                    ? 'No source documents yet' 
+                    : `${project.documents.filter(doc => doc.kind === 'SOURCE').length} source document(s)`
+                  }
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {project.documents.filter(doc => doc.kind === 'SOURCE').length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <FileText className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                    <p>No source documents yet</p>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {project.documents
+                      .filter(doc => doc.kind === 'SOURCE')
+                      .map((doc) => (
+                        <Card key={doc.id} className="border-l-4 border-l-green-500">
+                          <CardHeader className="pb-3">
+                            <div className="flex justify-between items-start">
+                              <div>
+                                <CardTitle className="text-base">
+                                  {doc.originalFileName || 'Pasted Text'}
+                                </CardTitle>
+                                <CardDescription className="flex items-center gap-2">
+                                  <Globe className="h-4 w-4" />
+                                  {doc.language}
+                                </CardDescription>
+                              </div>
+                              <Badge variant="secondary">
+                                {new Date(doc.createdAt).toLocaleDateString()}
+                              </Badge>
+                            </div>
+                          </CardHeader>
+                          {doc.documentText && (
+                            <CardContent className="pt-0">
+                              <div className="bg-muted p-3 rounded text-sm max-h-32 overflow-y-auto">
+                                {doc.documentText.text.split('\n').slice(0, 10).join('\n')}
+                                {doc.documentText.text.split('\n').length > 10 && (
+                                  <span className="text-muted-foreground">...</span>
+                                )}
+                              </div>
+                            </CardContent>
+                          )}
+                        </Card>
+                      ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
 
-              {/* Input Mode Selection */}
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Input Method
-                </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setSourceFormData({ ...sourceFormData, mode: 'paste' })}
-                    className={`p-3 border rounded-md text-sm ${
-                      sourceFormData.mode === 'paste' 
-                        ? 'border-green-500 bg-green-50 text-green-700' 
-                        : 'border-gray-300 hover:border-gray-400'
-                    }`}
-                  >
-                    📝 Paste Text
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSourceFormData({ ...sourceFormData, mode: 'txt' })}
-                    className={`p-3 border rounded-md text-sm ${
-                      sourceFormData.mode === 'txt' 
-                        ? 'border-green-500 bg-green-50 text-green-700' 
-                        : 'border-gray-300 hover:border-gray-400'
-                    }`}
-                  >
-                    📄 TXT File
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSourceFormData({ ...sourceFormData, mode: 'docx' })}
-                    className={`p-3 border rounded-md text-sm ${
-                      sourceFormData.mode === 'docx' 
-                        ? 'border-green-500 bg-green-50 text-green-700' 
-                        : 'border-gray-300 hover:border-gray-400'
-                    }`}
-                  >
-                    📋 DOCX File
-                  </button>
-                </div>
-              </div>
-
-              {/* Paste Text Input */}
-              {sourceFormData.mode === 'paste' && (
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Text Content
-                  </label>
-                  <textarea
-                    value={sourceFormData.text || ''}
-                    onChange={(e) => setSourceFormData({ ...sourceFormData, text: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
-                    placeholder="Paste your text here..."
-                    rows={8}
-                    required
+            {/* Translation */}
+            {project.documents.some(doc => doc.kind === 'SOURCE' && doc.documentText) && (
+              <Card>
+                <CardHeader>
+                  <CardTitle>Translation</CardTitle>
+                  <CardDescription>Generate translations for your source documents</CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <LanguagePicker
+                    onTranslate={handleTranslate}
+                    isTranslating={translateMutation.isPending}
+                    translationResults={translationResults}
                   />
-                </div>
-              )}
+                </CardContent>
+              </Card>
+            )}
 
-              {/* File Upload Input */}
-              {(sourceFormData.mode === 'txt' || sourceFormData.mode === 'docx') && (
-                <div className="mb-4">
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Upload {sourceFormData.mode === 'txt' ? 'TXT' : 'DOCX'} File
-                  </label>
-                  <input
-                    type="file"
-                    accept={sourceFormData.mode === 'txt' ? '.txt' : '.docx'}
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (file) {
-                        setSourceFormData({ 
-                          ...sourceFormData, 
-                          originalFileName: file.name,
-                          file: file 
-                        });
-                      }
-                    }}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-green-500"
-                    required
-                  />
-                  {sourceFormData.originalFileName && (
-                    <p className="text-sm text-gray-600 mt-1">
-                      Selected: {sourceFormData.originalFileName}
-                    </p>
-                  )}
-                </div>
-              )}
-
-              <div className="flex justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setShowSourceForm(false)}
-                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createSourceMutation.isPending}
-                  className="bg-green-600 text-white px-4 py-2 rounded-md hover:bg-green-700 disabled:opacity-50"
-                >
-                  {createSourceMutation.isPending ? 'Uploading...' : 'Upload'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-        {/* Tasks Form */}
-      {showTasksForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg w-96">
-            <h2 className="text-xl font-semibold mb-4">Add Tasks</h2>
-            <form onSubmit={handleTasksSubmit}>
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  Languages
-                </label>
-                <div className="flex space-x-2 mb-2">
-                  <input
-                    type="text"
-                    value={newLanguage}
-                    onChange={(e) => setNewLanguage(e.target.value)}
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    placeholder="es"
-                  />
-                  <button
-                    type="button"
-                    onClick={addLanguage}
-                    className="bg-gray-600 text-white px-3 py-2 rounded-md hover:bg-gray-700"
-                  >
-                    Add
-                  </button>
-                </div>
-                <div className="space-y-1">
-                  {tasksFormData.languages.map((lang) => (
-                    <div key={lang} className="flex justify-between items-center p-2 bg-gray-50 rounded">
-                      <span>{lang}</span>
-                      <button
-                        type="button"
-                        onClick={() => removeLanguage(lang)}
-                        className="text-red-600 hover:text-red-800"
+            {/* Tasks */}
+            <Card className="lg:col-span-2">
+              <CardHeader>
+                <CardTitle>Tasks</CardTitle>
+                <CardDescription>
+                  {project.tasks.length === 0 
+                    ? 'No tasks yet' 
+                    : `${project.tasks.length} task(s)`
+                  }
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {project.tasks.length === 0 ? (
+                  <div className="text-center py-8 text-muted-foreground">
+                    <Users className="h-12 w-12 mx-auto mb-4 opacity-50" />
+                    <p>No tasks yet</p>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {project.tasks.map((task) => (
+                      <Link
+                        key={task.id}
+                        to={`/projects/${project.id}/tasks/${task.id}`}
+                        className="block"
                       >
-                        Remove
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="flex justify-end space-x-2">
-                <button
-                  type="button"
-                  onClick={() => setShowTasksForm(false)}
-                  className="px-4 py-2 text-gray-600 hover:text-gray-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={createTasksMutation.isPending || tasksFormData.languages.length === 0}
-                  className="bg-blue-600 text-white px-4 py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
-                >
-                  {createTasksMutation.isPending ? 'Creating...' : 'Create Tasks'}
-                </button>
-              </div>
-            </form>
+                        <Card className="hover:shadow-md transition-shadow">
+                          <CardContent className="p-4">
+                            <div className="flex justify-between items-center">
+                              <div>
+                                <p className="font-medium">{task.language}</p>
+                                <p className="text-sm text-muted-foreground flex items-center gap-1">
+                                  <Users className="h-4 w-4" />
+                                  {task.assignees.length} assignees
+                                </p>
+                              </div>
+                              <Badge 
+                                variant={
+                                  task.status === 'NEW' ? 'secondary' :
+                                  task.status === 'MT_DONE' ? 'default' :
+                                  task.status === 'IN_REVIEW' ? 'default' :
+                                  'default'
+                                }
+                              >
+                                {task.status}
+                              </Badge>
+                            </div>
+                          </CardContent>
+                        </Card>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           </div>
-        </div>
-      )}
-        </div>
-      )}
+        </TabsContent>
 
-      {activeTab === 'activities' && (
-        <div className="bg-white p-6 rounded-lg shadow">
-          <h2 className="text-xl font-semibold mb-4">Activity Timeline</h2>
-          {activitiesLoading ? (
-            <div className="text-center py-8">
-              <p className="text-gray-500">Loading activities...</p>
-            </div>
-          ) : (
-            <ActivityTimeline activities={activitiesData?.activities || []} />
-          )}
-        </div>
-      )}
+        <TabsContent value="activities">
+          <Card>
+            <CardHeader>
+              <CardTitle>Activity Timeline</CardTitle>
+              <CardDescription>Recent activity for this project</CardDescription>
+            </CardHeader>
+            <CardContent>
+              {activitiesLoading ? (
+                <div className="text-center py-8">
+                  <p className="text-muted-foreground">Loading activities...</p>
+                </div>
+              ) : (
+                <ActivityTimeline activities={activitiesData?.activities || []} />
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      {activeTab === 'glossary' && (
-        <div className="bg-white p-6 rounded-lg shadow">
-          <GlossaryManager projectId={id!} />
-        </div>
-      )}
-    </div>
+        <TabsContent value="glossary">
+          <Card>
+            <CardHeader>
+              <CardTitle>Glossary</CardTitle>
+              <CardDescription>Manage translation terms for this project</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <GlossaryManager projectId={id!} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </DetailPage>
   );
 }

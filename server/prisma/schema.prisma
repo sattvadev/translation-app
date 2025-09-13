@@ -1,0 +1,163 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Project {
+  id        String     @id @default(uuid())
+  name      String
+  title     String
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  documents Document[]
+  tasks     Task[]
+  activities Activity[]
+  glossaryTerms GlossaryTerm[]
+  translationUnits TranslationUnit[]
+}
+
+model Document {
+  id               String      @id @default(uuid())
+  projectId        String
+  kind             DocumentKind
+  language         String
+  originalFileName String?
+  storagePath      String?
+  hasMisalignment  Boolean     @default(false)
+  createdAt        DateTime    @default(now())
+  project          Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  documentText     DocumentText?
+  segments         Segment[]
+  versions         Version[]
+}
+
+model DocumentText {
+  id         String   @id @default(uuid())
+  documentId String   @unique
+  text       String
+  createdAt  DateTime @default(now())
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model Task {
+  id        String     @id @default(uuid())
+  projectId String
+  language  String
+  status    TaskStatus @default(NEW)
+  assignees String     @default("[]") // JSON string for array
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  versions  Version[]
+  comments  Comment[]
+  activities Activity[]
+}
+
+model Segment {
+  id         String   @id @default(uuid())
+  documentId String
+  index      Int
+  sourceText String
+  targetText String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  comments   Comment[]
+}
+
+model Version {
+  id         String   @id @default(uuid())
+  taskId     String
+  documentId String
+  number     Int
+  createdBy  String
+  createdAt  DateTime @default(now())
+  summary    String?
+  task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  
+  @@unique([taskId, number])
+}
+
+model Comment {
+  id        String    @id @default(uuid())
+  taskId    String
+  segmentId String?
+  author    String
+  text      String
+  createdAt DateTime  @default(now())
+  resolved  Boolean   @default(false)
+  parentId  String?
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  segment   Segment?  @relation(fields: [segmentId], references: [id], onDelete: Cascade)
+  parent    Comment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   Comment[] @relation("CommentReplies")
+}
+
+enum DocumentKind {
+  SOURCE
+  TARGET
+}
+
+enum TaskStatus {
+  NEW
+  MT_DONE
+  IN_REVIEW
+  COMPLETE
+}
+
+model Activity {
+  id        String       @id @default(uuid())
+  actor     String
+  projectId String
+  taskId    String?
+  type      ActivityType
+  data      String       // JSON string
+  createdAt DateTime     @default(now())
+  project   Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task      Task?        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+}
+
+enum ActivityType {
+  INVITED
+  COMMENTED
+  STATUS_CHANGED
+  VERSION_CREATED
+}
+
+model GlossaryTerm {
+  id          String   @id @default(uuid())
+  projectId   String
+  sourceTerm  String
+  targetTerm  String
+  language    String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, sourceTerm, language])
+  @@index([projectId, language])
+}
+
+model TranslationUnit {
+  id             String   @id @default(uuid())
+  projectId      String
+  sourceSegment  String
+  targetSegment  String
+  language       String
+  approved       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  project        Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, sourceSegment, language])
+  @@index([projectId, language])
+  @@index([sourceSegment, language])
+}

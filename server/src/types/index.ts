@@ -1,0 +1,201 @@
+import { Project, Document, Task, DocumentKind, TaskStatus, DocumentText, Segment, Version, Comment, Activity, ActivityType, GlossaryTerm, TranslationUnit } from '@prisma/client';
+
+export type { Project, Document, Task, DocumentKind, TaskStatus, DocumentText, Segment, Version, Comment, Activity, ActivityType, GlossaryTerm, TranslationUnit };
+
+// API Request/Response types
+export interface CreateProjectRequest {
+  name: string;
+  title: string;
+}
+
+export interface CreateProjectResponse {
+  project: Project;
+}
+
+export interface GetProjectsResponse {
+  projects: Array<Project & { taskCount: number }>;
+}
+
+export interface GetProjectResponse {
+  project: Project & {
+    documents: (Document & { documentText: DocumentText | null })[];
+    tasks: Task[];
+  };
+}
+
+export interface CreateSourceDocumentRequest {
+  language: string;
+  originalFileName?: string;
+  storagePath?: string;
+  text?: string; // For paste mode
+}
+
+export interface CreateSourceDocumentResponse {
+  document: Document & { documentText: DocumentText | null };
+  preview: string;
+}
+
+export interface CreateTasksRequest {
+  languages: string[];
+}
+
+export interface CreateTasksResponse {
+  tasks: TaskWithAssignees[];
+}
+
+export interface GetTasksResponse {
+  tasks: TaskWithAssignees[];
+}
+
+export interface GetTaskResponse {
+  task: TaskWithAssignees;
+}
+
+// Utility types
+export interface TaskWithAssignees extends Omit<Task, 'assignees'> {
+  assignees: string[];
+}
+
+export interface ProjectWithCounts extends Project {
+  taskCount: number;
+  documentCount: number;
+}
+
+// Segment-related types
+export interface GetSegmentsResponse {
+  segments: Segment[];
+  hasMisalignment: boolean;
+  memoryMatches?: TranslationMemoryResponse | null;
+}
+
+export interface UpdateSegmentRequest {
+  targetText: string;
+}
+
+export interface UpdateSegmentResponse {
+  segment: Segment;
+}
+
+export interface SaveAllSegmentsRequest {
+  segments: Array<{
+    id: string;
+    targetText: string;
+  }>;
+}
+
+export interface SaveAllSegmentsResponse {
+  segments: Segment[];
+  updated: number;
+  version: Version;
+}
+
+// Version-related types
+export interface GetVersionsResponse {
+  versions: Version[];
+}
+
+export interface GetVersionDiffResponse {
+  version: Version;
+  previousVersion: Version | null;
+  diff: DiffOperation[];
+}
+
+export interface DiffOperation {
+  type: 'insert' | 'delete' | 'equal';
+  text: string;
+}
+
+// Comment-related types
+export interface GetCommentsResponse {
+  comments: CommentWithReplies[];
+}
+
+export interface CommentWithReplies extends Comment {
+  replies: Comment[];
+}
+
+export interface CreateCommentRequest {
+  text: string;
+  author: string;
+  parentId?: string;
+}
+
+export interface CreateCommentResponse {
+  comment: Comment;
+}
+
+export interface UpdateCommentRequest {
+  text?: string;
+  resolved?: boolean;
+}
+
+export interface UpdateCommentResponse {
+  comment: Comment;
+}
+
+// Activity-related types
+export interface CreateActivityRequest {
+  actor: string;
+  projectId: string;
+  taskId?: string;
+  type: ActivityType;
+  data: any;
+}
+
+export interface GetActivitiesResponse {
+  activities: Activity[];
+}
+
+export interface ActivityData {
+  [key: string]: any;
+}
+
+// Glossary-related types
+export interface CreateGlossaryTermRequest {
+  sourceTerm: string;
+  targetTerm: string;
+  language: string;
+}
+
+export interface UpdateGlossaryTermRequest {
+  sourceTerm?: string;
+  targetTerm?: string;
+}
+
+export interface GetGlossaryTermsResponse {
+  terms: GlossaryTerm[];
+}
+
+export interface CreateGlossaryTermResponse {
+  term: GlossaryTerm;
+}
+
+export interface UpdateGlossaryTermResponse {
+  term: GlossaryTerm;
+}
+
+// Translation Memory types
+export interface TranslationMemoryMatch {
+  sourceSegment: string;
+  targetSegment: string;
+  similarity: number;
+  approved: boolean;
+}
+
+export interface TranslationMemoryResponse {
+  exactMatches: TranslationMemoryMatch[];
+  fuzzyMatches: TranslationMemoryMatch[];
+}
+
+export interface SaveTranslationUnitsRequest {
+  units: Array<{
+    sourceSegment: string;
+    targetSegment: string;
+  }>;
+  language: string;
+}
+
+export interface SaveTranslationUnitsResponse {
+  saved: number;
+  updated: number;
+}

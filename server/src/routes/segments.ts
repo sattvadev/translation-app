@@ -1,0 +1,677 @@
+import { Router, Request, Response, NextFunction } from 'express';
+import { PrismaClient } from '@prisma/client';
+import { createError } from '../middleware/errorHandler';
+import {
+  GetSegmentsResponse,
+  UpdateSegmentRequest,
+  UpdateSegmentResponse,
+  SaveAllSegmentsRequest,
+  SaveAllSegmentsResponse,
+  GetVersionsResponse,
+} from '../types';
+import { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType } from 'docx';
+import * as mammoth from 'mammoth';
+import { upload } from '../utils/fileUpload';
+import { ActivityService } from '../services/activityService';
+import { TranslationMemoryService } from '../services/translationMemoryService';
+
+const router = Router();
+
+// GET /api/tasks/:id/segments - Get all segments for a task
+router.get('/:id/segments', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const prisma = (req as any).prisma as PrismaClient;
+    const { id: taskId } = req.params;
+
+    // Find the task and its associated target document
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: {
+          include: {
+            documents: {
+              where: { 
+                kind: 'TARGET',
+                language: undefined, // We'll get this from the task
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!task) {
+      throw createError('Task not found', 404);
+    }
+
+    // Find the target document for this task's language
+    const targetDocument = await prisma.document.findFirst({
+      where: {
+        projectId: task.projectId,
+        kind: 'TARGET',
+        language: task.language,
+      },
+    });
+
+    if (!targetDocument) {
+      throw createError('Target document not found for this task', 404);
+    }
+
+    // Get segments ordered by index
+    const segments = await prisma.segment.findMany({
+      where: { documentId: targetDocument.id },
+      orderBy: { index: 'asc' },
+    });
+
+    // Check if translation memory is requested
+    const { withMemory } = req.query;
+    let memoryMatches = null;
+
+    if (withMemory === 'true') {
+      const translationMemoryService = new TranslationMemoryService(prisma);
+      const sourceSegments = segments.map(s => s.sourceText);
+      memoryMatches = await translationMemoryService.findMatches(
+        task.projectId,
+        task.language,
+        sourceSegments
+      );
+    }
+
+    res.json({
+      segments,
+      hasMisalignment: targetDocument.hasMisalignment,
+      memoryMatches,
+    } as GetSegmentsResponse);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// PATCH /api/tasks/:id/segments/:segmentId - Update a single segment
+router.patch('/:id/segments/:segmentId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const prisma = (req as any).prisma as PrismaClient;
+    const { id: taskId, segmentId } = req.params;
+    const { targetText } = req.body as UpdateSegmentRequest;
+
+    if (typeof targetText !== 'string') {
+      throw createError('targetText must be a string', 400);
+    }
+
+    // Verify the task exists and get the target document
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+    });
+
+    if (!task) {
+      throw createError('Task not found', 404);
+    }
+
+    const targetDocument = await prisma.document.findFirst({
+      where: {
+        projectId: task.projectId,
+        kind: 'TARGET',
+        language: task.language,
+      },
+    });
+
+    if (!targetDocument) {
+      throw createError('Target document not found for this task', 404);
+    }
+
+    // Update the segment
+    const segment = await prisma.segment.update({
+      where: { 
+        id: segmentId,
+        documentId: targetDocument.id, // Ensure segment belongs to this document
+      },
+      data: {
+        targetText,
+        updatedAt: new Date(),
+      },
+    });
+
+    res.json({ segment } as UpdateSegmentResponse);
+  } catch (error: any) {
+    if (error.code === 'P2025') {
+      // Record not found
+      throw createError('Segment not found', 404);
+    }
+    next(error);
+  }
+});
+
+// POST /api/tasks/:id/segments/save-all - Save all segments at once
+router.post('/:id/segments/save-all', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const prisma = (req as any).prisma as PrismaClient;
+    const { id: taskId } = req.params;
+    const { segments } = req.body as SaveAllSegmentsRequest;
+
+    if (!Array.isArray(segments)) {
+      throw createError('segments must be an array', 400);
+    }
+
+    // Verify the task exists and get the target document
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+    });
+
+    if (!task) {
+      throw createError('Task not found', 404);
+    }
+
+    const targetDocument = await prisma.document.findFirst({
+      where: {
+        projectId: task.projectId,
+        kind: 'TARGET',
+        language: task.language,
+      },
+    });
+
+    if (!targetDocument) {
+      throw createError('Target document not found for this task', 404);
+    }
+
+    // Update all segments and create version in a transaction
+    const result = await prisma.$transaction(async (tx) => {
+      const updatedSegments = [];
+      let updatedCount = 0;
+
+      // Update segments
+      for (const segmentData of segments) {
+        if (!segmentData.id || typeof segmentData.targetText !== 'string') {
+          continue; // Skip invalid segments
+        }
+
+        try {
+          const updatedSegment = await tx.segment.update({
+            where: { 
+              id: segmentData.id,
+              documentId: targetDocument.id, // Ensure segment belongs to this document
+            },
+            data: {
+              targetText: segmentData.targetText,
+              updatedAt: new Date(),
+            },
+          });
+          updatedSegments.push(updatedSegment);
+          updatedCount++;
+        } catch (error) {
+          // Skip segments that don't exist or don't belong to this document
+          console.warn(`Failed to update segment ${segmentData.id}:`, error);
+        }
+      }
+
+      // Get the next version number
+      const lastVersion = await tx.version.findFirst({
+        where: { taskId },
+        orderBy: { number: 'desc' },
+      });
+      const nextVersionNumber = (lastVersion?.number || 0) + 1;
+
+      // Serialize target segments into a text blob
+      const sortedSegments = updatedSegments.sort((a, b) => a.index - b.index);
+      const textBlob = sortedSegments
+        .map(segment => segment.targetText || '')
+        .join('\n');
+
+      // Create a new TARGET Document and DocumentText
+      const versionDocument = await tx.document.create({
+        data: {
+          projectId: task.projectId,
+          kind: 'TARGET',
+          language: task.language,
+          originalFileName: `version-${nextVersionNumber}`,
+        },
+      });
+
+      await tx.documentText.create({
+        data: {
+          documentId: versionDocument.id,
+          text: textBlob,
+        },
+      });
+
+      // Create Version
+      const version = await tx.version.create({
+        data: {
+          taskId,
+          documentId: versionDocument.id,
+          number: nextVersionNumber,
+          createdBy: 'system', // TODO: Get from auth context
+          summary: `Version ${nextVersionNumber} - ${updatedCount} segments updated`,
+        },
+      });
+
+      return { updatedSegments, updatedCount, version };
+    });
+
+    // Emit activity for version creation
+    const activityService = new ActivityService(prisma);
+    await activityService.createActivity(
+      'system', // TODO: Get from auth
+      task.projectId,
+      'VERSION_CREATED',
+      {
+        versionNumber: result.version.number,
+        segmentsUpdated: result.updatedCount,
+        summary: result.version.summary,
+      },
+      taskId
+    );
+
+    // Save translation units to memory
+    const translationMemoryService = new TranslationMemoryService(prisma);
+    const translationUnits = result.updatedSegments
+      .filter(segment => segment.targetText && segment.targetText.trim())
+      .map(segment => ({
+        sourceSegment: segment.sourceText,
+        targetSegment: segment.targetText!,
+      }));
+
+    if (translationUnits.length > 0) {
+      await translationMemoryService.saveTranslationUnits(
+        task.projectId,
+        task.language,
+        translationUnits
+      );
+    }
+
+    res.json({
+      segments: result.updatedSegments,
+      updated: result.updatedCount,
+      version: result.version,
+    } as SaveAllSegmentsResponse);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/tasks/:id/versions - Get all versions for a task
+router.get('/:id/versions', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const prisma = (req as any).prisma as PrismaClient;
+    const { id: taskId } = req.params;
+
+    // Verify the task exists
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+    });
+
+    if (!task) {
+      throw createError('Task not found', 404);
+    }
+
+    // Get all versions for this task, ordered by number descending (newest first)
+    const versions = await prisma.version.findMany({
+      where: { taskId },
+      orderBy: { number: 'desc' },
+      include: {
+        document: {
+          include: {
+            documentText: true,
+          },
+        },
+      },
+    });
+
+    res.json({ versions } as GetVersionsResponse);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/tasks/:id/export/docx - Export task segments to DOCX
+router.get('/:id/export/docx', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const prisma = (req as any).prisma as PrismaClient;
+    const { id: taskId } = req.params;
+
+    // Get task with project information
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: true,
+        versions: {
+          orderBy: { number: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    if (!task) {
+      throw createError('Task not found', 404);
+    }
+
+    // Get all segments for this task
+    const segments = await prisma.segment.findMany({
+      where: {
+        document: {
+          projectId: task.projectId,
+        },
+      },
+      orderBy: { index: 'asc' },
+    });
+
+    if (segments.length === 0) {
+      throw createError('No segments found for this task', 404);
+    }
+
+    // Get the next version number
+    const nextVersionNumber = (task.versions[0]?.number || 0) + 1;
+
+    // Create table rows for segments
+    const tableRows = segments.map((segment) => {
+      return new TableRow({
+        children: [
+          new TableCell({
+            children: [
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: `SEG:${segment.id}`,
+                    size: 20,
+                    color: '666666',
+                  }),
+                ],
+              }),
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: segment.sourceText,
+                    size: 24,
+                  }),
+                ],
+              }),
+            ],
+            width: {
+              size: 50,
+              type: WidthType.PERCENTAGE,
+            },
+          }),
+          new TableCell({
+            children: [
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: segment.targetText || '',
+                    size: 24,
+                  }),
+                ],
+              }),
+            ],
+            width: {
+              size: 50,
+              type: WidthType.PERCENTAGE,
+            },
+          }),
+        ],
+      });
+    });
+
+    // Create the document
+    const doc = new Document({
+      sections: [
+        {
+          properties: {},
+          children: [
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: `${task.project.title} - ${task.language} - v${nextVersionNumber}`,
+                  bold: true,
+                  size: 32,
+                }),
+              ],
+            }),
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: `Export Date: ${new Date().toLocaleDateString()}`,
+                  size: 20,
+                  color: '666666',
+                }),
+              ],
+            }),
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: 'Instructions: Edit the target text in the right column. Do not modify the SEG: markers.',
+                  size: 20,
+                  color: '666666',
+                }),
+              ],
+            }),
+            new Table({
+              width: {
+                size: 100,
+                type: WidthType.PERCENTAGE,
+              },
+              rows: [
+                new TableRow({
+                  children: [
+                    new TableCell({
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: 'Source Text',
+                              bold: true,
+                              size: 24,
+                            }),
+                          ],
+                        }),
+                      ],
+                      width: {
+                        size: 50,
+                        type: WidthType.PERCENTAGE,
+                      },
+                    }),
+                    new TableCell({
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: 'Target Text (Editable)',
+                              bold: true,
+                              size: 24,
+                            }),
+                          ],
+                        }),
+                      ],
+                      width: {
+                        size: 50,
+                        type: WidthType.PERCENTAGE,
+                      },
+                    }),
+                  ],
+                }),
+                ...tableRows,
+              ],
+            }),
+          ],
+        },
+      ],
+    });
+
+    // Generate the DOCX buffer
+    const buffer = await Packer.toBuffer(doc);
+
+    // Set headers for download
+    const fileName = `${task.project.name}-${task.language}-v${nextVersionNumber}.docx`;
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.setHeader('Content-Length', buffer.length);
+
+    res.send(buffer);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/tasks/:id/import/docx - Import edited DOCX and update segments
+router.post('/:id/import/docx', upload.single('file'), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const prisma = (req as any).prisma as PrismaClient;
+    const { id: taskId } = req.params;
+
+    if (!req.file) {
+      throw createError('No DOCX file provided', 400);
+    }
+
+    // Get task information
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+      include: {
+        project: true,
+        versions: {
+          orderBy: { number: 'desc' },
+          take: 1,
+        },
+      },
+    });
+
+    if (!task) {
+      throw createError('Task not found', 404);
+    }
+
+    // Parse the DOCX file
+    const result = await mammoth.convertToHtml({ buffer: req.file.buffer });
+    const html = result.value;
+
+    // Extract segment updates from the HTML
+    const segmentUpdates: Array<{ segmentId: string; targetText: string }> = [];
+    const warnings: string[] = [];
+
+    // Parse HTML to find table rows with segment markers
+    const tableRowRegex = /<tr[^>]*>.*?<\/tr>/gs;
+    const tableRows = html.match(tableRowRegex) || [];
+
+    for (const row of tableRows) {
+      // Look for SEG: markers in the row
+      const segmentMarkerRegex = /SEG:([a-f0-9-]+)/i;
+      const markerMatch = row.match(segmentMarkerRegex);
+      
+      if (markerMatch) {
+        const segmentId = markerMatch[1];
+        
+        // Extract text from the second column (target text)
+        const cellRegex = /<td[^>]*>(.*?)<\/td>/gs;
+        const cells = row.match(cellRegex) || [];
+        
+        if (cells.length >= 2) {
+          // Get the second cell (target text)
+          const targetCell = cells[1];
+          // Remove HTML tags and decode entities
+          const targetText = targetCell
+            .replace(/<[^>]*>/g, '') // Remove HTML tags
+            .replace(/&nbsp;/g, ' ') // Replace non-breaking spaces
+            .replace(/&amp;/g, '&') // Decode ampersands
+            .replace(/&lt;/g, '<') // Decode less than
+            .replace(/&gt;/g, '>') // Decode greater than
+            .replace(/&quot;/g, '"') // Decode quotes
+            .trim();
+
+          segmentUpdates.push({ segmentId, targetText });
+        } else {
+          warnings.push(`Row with segment ${segmentId} has unexpected structure`);
+        }
+      }
+    }
+
+    if (segmentUpdates.length === 0) {
+      throw createError('No valid segment markers found in the DOCX file', 400);
+    }
+
+    // Verify segments exist and update them
+    const updatedSegments: Array<{ id: string; targetText: string }> = [];
+    const notFoundSegments: string[] = [];
+
+    for (const update of segmentUpdates) {
+      const segment = await prisma.segment.findFirst({
+        where: {
+          id: update.segmentId,
+          document: {
+            projectId: task.projectId,
+          },
+        },
+      });
+
+      if (segment) {
+        await prisma.segment.update({
+          where: { id: update.segmentId },
+          data: { targetText: update.targetText },
+        });
+        updatedSegments.push({ id: update.segmentId, targetText: update.targetText });
+      } else {
+        notFoundSegments.push(update.segmentId);
+        warnings.push(`Segment ${update.segmentId} not found or doesn't belong to this task`);
+      }
+    }
+
+    // Create a new version with the updated segments
+    const nextVersionNumber = (task.versions[0]?.number || 0) + 1;
+    
+    // Serialize the updated segments into a text blob
+    const textBlob = updatedSegments
+      .map(segment => segment.targetText)
+      .join('\n');
+
+    // Create a new TARGET Document and DocumentText for the version
+    const versionDocument = await prisma.document.create({
+      data: {
+        projectId: task.projectId,
+        kind: 'TARGET',
+        language: task.language,
+        originalFileName: `import-v${nextVersionNumber}.docx`,
+        storagePath: null,
+      },
+    });
+
+    await prisma.documentText.create({
+      data: {
+        documentId: versionDocument.id,
+        text: textBlob,
+      },
+    });
+
+    // Create the version record
+    const version = await prisma.version.create({
+      data: {
+        taskId: task.id,
+        documentId: versionDocument.id,
+        number: nextVersionNumber,
+        createdBy: 'system', // TODO: Get from auth
+        summary: `Import from DOCX - ${updatedSegments.length} segments updated`,
+      },
+    });
+
+    // Emit activity for version creation from DOCX import
+    const activityService = new ActivityService(prisma);
+    await activityService.createActivity(
+      'system', // TODO: Get from auth
+      task.projectId,
+      'VERSION_CREATED',
+      {
+        versionNumber: version.number,
+        segmentsUpdated: updatedSegments.length,
+        summary: version.summary,
+        source: 'DOCX_IMPORT',
+      },
+      taskId
+    );
+
+    res.json({
+      success: true,
+      version,
+      updatedSegments: updatedSegments.length,
+      warnings: warnings.length > 0 ? warnings : undefined,
+      notFoundSegments: notFoundSegments.length > 0 ? notFoundSegments : undefined,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;

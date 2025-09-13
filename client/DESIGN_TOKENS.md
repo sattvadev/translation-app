@@ -5,11 +5,13 @@ This document describes the design system tokens used in the translation managem
 ## Color System
 
 ### Brand Colors
+
 - **Primary**: Blue scale (hsl(221.2 83.2% 53.3%)) - Main brand color for buttons, links, and primary actions
 - **Secondary**: Gray scale (hsl(210 40% 98%)) - Supporting elements and backgrounds
 - **Accent**: Purple scale (hsl(262.1 83.3% 57.8%)) - Highlights and special elements
 
 ### Neutral Scale
+
 - **Background**: hsl(0 0% 100%) - Main background
 - **Foreground**: hsl(222.2 84% 4.9%) - Primary text
 - **Muted**: hsl(210 40% 98%) - Subtle backgrounds
@@ -19,6 +21,7 @@ This document describes the design system tokens used in the translation managem
 - **Ring**: hsl(221.2 83.2% 53.3%) - Focus rings
 
 ### Semantic Colors
+
 - **Destructive**: hsl(0 84.2% 60.2%) - Error states and destructive actions
 - **Success**: hsl(142.1 76.2% 36.3%) - Success states
 - **Warning**: hsl(38 92% 50%) - Warning states
@@ -27,10 +30,12 @@ This document describes the design system tokens used in the translation managem
 ## Typography
 
 ### Font Families
+
 - **UI Font**: Inter - Primary interface font
 - **Code Font**: JetBrains Mono - Code and monospace text
 
 ### Font Sizes
+
 - **xs**: 0.75rem (12px)
 - **sm**: 0.875rem (14px)
 - **base**: 1rem (16px)
@@ -41,6 +46,7 @@ This document describes the design system tokens used in the translation managem
 - **4xl**: 2.25rem (36px)
 
 ### Font Weights
+
 - **normal**: 400
 - **medium**: 500
 - **semibold**: 600
@@ -49,6 +55,7 @@ This document describes the design system tokens used in the translation managem
 ## Spacing Scale
 
 Based on 0.25rem (4px) increments:
+
 - **0**: 0px
 - **1**: 0.25rem (4px)
 - **2**: 0.5rem (8px)
@@ -91,6 +98,7 @@ Based on 0.25rem (4px) increments:
 ## Component Variants
 
 ### Button Variants
+
 - **default**: Primary button style
 - **destructive**: Error/danger actions
 - **outline**: Secondary actions
@@ -99,6 +107,7 @@ Based on 0.25rem (4px) increments:
 - **link**: Text-based actions
 
 ### Button Sizes
+
 - **sm**: Small buttons (h-9 px-3)
 - **default**: Standard buttons (h-10 px-4)
 - **lg**: Large buttons (h-11 px-8)

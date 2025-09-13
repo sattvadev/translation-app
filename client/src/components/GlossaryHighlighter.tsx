@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+
 import { glossaryApi } from '../api/client';
 import { GlossaryTerm } from '../types';
 
@@ -17,11 +18,11 @@ interface HighlightedSegment {
   endIndex: number;
 }
 
-export default function GlossaryHighlighter({ 
-  text, 
-  projectId, 
-  language, 
-  className = '' 
+export default function GlossaryHighlighter({
+  text,
+  projectId,
+  language,
+  className = '',
 }: GlossaryHighlighterProps) {
   const [highlights, setHighlights] = useState<HighlightedSegment[]>([]);
   const [hoveredTerm, setHoveredTerm] = useState<GlossaryTerm | null>(null);
@@ -30,15 +31,21 @@ export default function GlossaryHighlighter({
   useEffect(() => {
     const findHighlights = async () => {
       try {
-        const response = await glossaryApi.findMatches(projectId, language, text);
+        const response = await glossaryApi.findMatches(
+          projectId,
+          language,
+          text
+        );
         const matches = response.matches || [];
-        
+
         // Sort matches by start index (descending) to avoid index shifting issues
-        const sortedMatches = matches.sort((a, b) => b.startIndex - a.startIndex);
-        
+        const sortedMatches = matches.sort(
+          (a, b) => b.startIndex - a.startIndex
+        );
+
         let segments: HighlightedSegment[] = [];
         let lastIndex = 0;
-        
+
         // Process matches from end to beginning
         for (const match of sortedMatches) {
           // Add text before the match
@@ -50,7 +57,7 @@ export default function GlossaryHighlighter({
               endIndex: match.startIndex,
             });
           }
-          
+
           // Add the highlighted match
           segments.unshift({
             text: text.substring(match.startIndex, match.endIndex),
@@ -59,10 +66,10 @@ export default function GlossaryHighlighter({
             startIndex: match.startIndex,
             endIndex: match.endIndex,
           });
-          
+
           lastIndex = match.endIndex;
         }
-        
+
         // Add remaining text after the last match
         if (lastIndex < text.length) {
           segments.unshift({
@@ -72,27 +79,31 @@ export default function GlossaryHighlighter({
             endIndex: text.length,
           });
         }
-        
+
         // If no matches, add the entire text as one segment
         if (segments.length === 0) {
-          segments = [{
-            text,
-            isHighlighted: false,
-            startIndex: 0,
-            endIndex: text.length,
-          }];
+          segments = [
+            {
+              text,
+              isHighlighted: false,
+              startIndex: 0,
+              endIndex: text.length,
+            },
+          ];
         }
-        
+
         setHighlights(segments);
       } catch (error) {
         console.error('Error finding glossary matches:', error);
         // Fallback to unhighlighted text
-        setHighlights([{
-          text,
-          isHighlighted: false,
-          startIndex: 0,
-          endIndex: text.length,
-        }]);
+        setHighlights([
+          {
+            text,
+            isHighlighted: false,
+            startIndex: 0,
+            endIndex: text.length,
+          },
+        ]);
       }
     };
 
@@ -121,11 +132,17 @@ export default function GlossaryHighlighter({
           <span key={index}>
             {segment.isHighlighted ? (
               <span
-                className="bg-yellow-200 cursor-help border-b-2 border-yellow-400"
-                onMouseEnter={(e) => segment.term && handleMouseEnter(segment.term, e)}
+                className='bg-yellow-200 cursor-help border-b-2 border-yellow-400'
+                onMouseEnter={e =>
+                  segment.term && handleMouseEnter(segment.term, e)
+                }
                 onMouseLeave={handleMouseLeave}
                 onMouseMove={handleMouseMove}
-                title={segment.term ? `${segment.term.sourceTerm} → ${segment.term.targetTerm}` : ''}
+                title={
+                  segment.term
+                    ? `${segment.term.sourceTerm} → ${segment.term.targetTerm}`
+                    : ''
+                }
               >
                 {segment.text}
               </span>
@@ -139,17 +156,17 @@ export default function GlossaryHighlighter({
       {/* Tooltip */}
       {hoveredTerm && (
         <div
-          className="fixed z-50 bg-gray-900 text-white px-3 py-2 rounded-lg shadow-lg text-sm max-w-xs"
+          className='fixed z-50 bg-gray-900 text-white px-3 py-2 rounded-lg shadow-lg text-sm max-w-xs'
           style={{
             left: mousePosition.x + 10,
             top: mousePosition.y - 40,
             pointerEvents: 'none',
           }}
         >
-          <div className="font-medium">{hoveredTerm.sourceTerm}</div>
-          <div className="text-gray-300">→ {hoveredTerm.targetTerm}</div>
+          <div className='font-medium'>{hoveredTerm.sourceTerm}</div>
+          <div className='text-gray-300'>→ {hoveredTerm.targetTerm}</div>
           {hoveredTerm.language && (
-            <div className="text-xs text-gray-400 mt-1">
+            <div className='text-xs text-gray-400 mt-1'>
               Language: {hoveredTerm.language}
             </div>
           )}

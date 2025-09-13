@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+
 import { translationMemoryApi } from '../api/client';
 import { TranslationMemoryMatch } from '../types';
 
@@ -80,54 +81,54 @@ export default function TranslationMemorySuggestions({
 
   return (
     <div className={`relative ${className}`}>
-      <div className="absolute top-full left-0 right-0 z-10 bg-white border border-gray-300 rounded-md shadow-lg mt-1">
-        <div className="p-2 border-b border-gray-200 bg-gray-50">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-medium text-gray-700">
+      <div className='absolute top-full left-0 right-0 z-10 bg-white border border-gray-300 rounded-md shadow-lg mt-1'>
+        <div className='p-2 border-b border-gray-200 bg-gray-50'>
+          <div className='flex items-center justify-between'>
+            <span className='text-sm font-medium text-gray-700'>
               Translation Memory
             </span>
             {isLoading && (
-              <div className="text-xs text-gray-500">Loading...</div>
+              <div className='text-xs text-gray-500'>Loading...</div>
             )}
           </div>
         </div>
-        
-        <div className="max-h-48 overflow-y-auto">
+
+        <div className='max-h-48 overflow-y-auto'>
           {suggestions.map((suggestion, index) => (
             <div
               key={index}
-              className="p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0"
+              className='p-3 hover:bg-gray-50 cursor-pointer border-b border-gray-100 last:border-b-0'
               onClick={() => handleSuggestionClick(suggestion)}
             >
-              <div className="flex items-start justify-between">
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm text-gray-900 mb-1">
+              <div className='flex items-start justify-between'>
+                <div className='flex-1 min-w-0'>
+                  <div className='text-sm text-gray-900 mb-1'>
                     {suggestion.targetSegment}
                   </div>
-                  <div className="text-xs text-gray-500">
+                  <div className='text-xs text-gray-500'>
                     Source: {suggestion.sourceSegment}
                   </div>
                 </div>
-                <div className="ml-2 flex flex-col items-end">
+                <div className='ml-2 flex flex-col items-end'>
                   <span
                     className={`text-xs font-medium ${getSimilarityColor(suggestion.similarity)}`}
                   >
                     {getSimilarityLabel(suggestion.similarity)}
                   </span>
-                  <span className="text-xs text-gray-400">
+                  <span className='text-xs text-gray-400'>
                     {Math.round(suggestion.similarity * 100)}%
                   </span>
                   {suggestion.approved && (
-                    <span className="text-xs text-green-600">✓</span>
+                    <span className='text-xs text-green-600'>✓</span>
                   )}
                 </div>
               </div>
             </div>
           ))}
         </div>
-        
-        <div className="p-2 border-t border-gray-200 bg-gray-50">
-          <div className="text-xs text-gray-500 text-center">
+
+        <div className='p-2 border-t border-gray-200 bg-gray-50'>
+          <div className='text-xs text-gray-500 text-center'>
             Click to use suggestion
           </div>
         </div>

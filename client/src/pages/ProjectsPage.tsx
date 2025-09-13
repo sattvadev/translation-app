@@ -1,23 +1,44 @@
-import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Calendar, FolderOpen, Plus } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+
 import { projectsApi } from '../api/client';
 import { CreateProjectRequest } from '../types';
+
 import { ListPage } from '@/components/templates/list-page';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Calendar, FolderOpen, Plus } from 'lucide-react';
 
 export default function ProjectsPage() {
   const [showCreateForm, setShowCreateForm] = useState(false);
-  const [formData, setFormData] = useState<CreateProjectRequest>({ name: '', title: '' });
+  const [formData, setFormData] = useState<CreateProjectRequest>({
+    name: '',
+    title: '',
+  });
   const queryClient = useQueryClient();
 
-  const { data: projectsData, isLoading, error } = useQuery({
+  const {
+    data: projectsData,
+    isLoading,
+    error,
+  } = useQuery({
     queryKey: ['projects'],
     queryFn: projectsApi.getAll,
   });
@@ -39,23 +60,23 @@ export default function ProjectsPage() {
   };
 
   const renderProjectCard = (project: any) => (
-    <Link key={project.id} to={`/projects/${project.id}`} className="block">
-      <Card className="h-full hover:shadow-md transition-shadow">
+    <Link key={project.id} to={`/projects/${project.id}`} className='block'>
+      <Card className='h-full hover:shadow-md transition-shadow'>
         <CardHeader>
-          <div className="flex items-start justify-between">
-            <div className="space-y-1">
-              <CardTitle className="text-lg">{project.title}</CardTitle>
-              <CardDescription className="flex items-center gap-2">
-                <FolderOpen className="h-4 w-4" />
+          <div className='flex items-start justify-between'>
+            <div className='space-y-1'>
+              <CardTitle className='text-lg'>{project.title}</CardTitle>
+              <CardDescription className='flex items-center gap-2'>
+                <FolderOpen className='h-4 w-4' />
                 {project.name}
               </CardDescription>
             </div>
-            <Badge variant="secondary">{project.taskCount} tasks</Badge>
+            <Badge variant='secondary'>{project.taskCount} tasks</Badge>
           </div>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Calendar className="h-4 w-4" />
+          <div className='flex items-center gap-2 text-sm text-muted-foreground'>
+            <Calendar className='h-4 w-4' />
             {new Date(project.createdAt).toLocaleDateString()}
           </div>
         </CardContent>
@@ -65,13 +86,13 @@ export default function ProjectsPage() {
 
   return (
     <ListPage
-      title="Projects"
-      description="Manage your translation projects"
+      title='Projects'
+      description='Manage your translation projects'
       primaryAction={
         <Dialog open={showCreateForm} onOpenChange={setShowCreateForm}>
           <DialogTrigger asChild>
             <Button>
-              <Plus className="h-4 w-4 mr-2" />
+              <Plus className='h-4 w-4 mr-2' />
               Create Project
             </Button>
           </DialogTrigger>
@@ -79,37 +100,41 @@ export default function ProjectsPage() {
             <DialogHeader>
               <DialogTitle>Create New Project</DialogTitle>
             </DialogHeader>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="name">Name</Label>
+            <form onSubmit={handleSubmit} className='space-y-4'>
+              <div className='space-y-2'>
+                <Label htmlFor='name'>Name</Label>
                 <Input
-                  id="name"
+                  id='name'
                   value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="project-name"
+                  onChange={e =>
+                    setFormData({ ...formData, name: e.target.value })
+                  }
+                  placeholder='project-name'
                   required
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="title">Title</Label>
+              <div className='space-y-2'>
+                <Label htmlFor='title'>Title</Label>
                 <Input
-                  id="title"
+                  id='title'
                   value={formData.title}
-                  onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="Project Title"
+                  onChange={e =>
+                    setFormData({ ...formData, title: e.target.value })
+                  }
+                  placeholder='Project Title'
                   required
                 />
               </div>
-              <div className="flex justify-end space-x-2">
+              <div className='flex justify-end space-x-2'>
                 <Button
-                  type="button"
-                  variant="outline"
+                  type='button'
+                  variant='outline'
                   onClick={() => setShowCreateForm(false)}
                 >
                   Cancel
                 </Button>
                 <Button
-                  type="submit"
+                  type='submit'
                   disabled={createProjectMutation.isPending}
                 >
                   {createProjectMutation.isPending ? 'Creating...' : 'Create'}
@@ -124,14 +149,14 @@ export default function ProjectsPage() {
       error={error}
       renderItem={renderProjectCard}
       emptyState={{
-        title: "No projects yet",
-        description: "Get started by creating your first translation project",
+        title: 'No projects yet',
+        description: 'Get started by creating your first translation project',
         action: (
           <Button onClick={() => setShowCreateForm(true)}>
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className='h-4 w-4 mr-2' />
             Create your first project
           </Button>
-        )
+        ),
       }}
       gridLayout
     />

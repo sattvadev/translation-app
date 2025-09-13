@@ -221,7 +221,11 @@ export interface Activity {
   createdAt: string;
 }
 
-export type ActivityType = 'INVITED' | 'COMMENTED' | 'STATUS_CHANGED' | 'VERSION_CREATED';
+export type ActivityType =
+  | 'INVITED'
+  | 'COMMENTED'
+  | 'STATUS_CHANGED'
+  | 'VERSION_CREATED';
 
 export interface GetActivitiesResponse {
   activities: Activity[];

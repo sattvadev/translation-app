@@ -1,9 +1,10 @@
-import React, { Suspense, ReactNode } from 'react'
-import { LoadingState } from '@/components/common/loading-state'
+import React, { Suspense, ReactNode } from 'react';
+
+import { LoadingState } from '@/components/common/loading-state';
 
 interface WithSuspenseProps {
-  children: ReactNode
-  fallback?: ReactNode
+  children: ReactNode;
+  fallback?: ReactNode;
 }
 
 export function withSuspense<P extends object>(
@@ -14,9 +15,9 @@ export function withSuspense<P extends object>(
     <Suspense fallback={fallback || <LoadingState />}>
       <Component {...props} />
     </Suspense>
-  )
+  );
 
-  WrappedComponent.displayName = `withSuspense(${Component.displayName || Component.name})`
+  WrappedComponent.displayName = `withSuspense(${Component.displayName || Component.name})`;
 
-  return WrappedComponent
+  return WrappedComponent;
 }

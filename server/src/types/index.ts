@@ -1,6 +1,6 @@
-import { Project, Document, Task, DocumentKind, TaskStatus, DocumentText, Segment, Version, Comment, Activity, ActivityType, GlossaryTerm, TranslationUnit } from '@prisma/client';
+import { Project, Document, Task, DocumentKind, TaskStatus, DocumentText, Segment, Version, Comment, Activity, ActivityType, GlossaryTerm, TranslationUnit, EvaluationRun, CriteriaScore, SegmentScore, EvaluationStatus, SegmentEvalCache } from '@prisma/client';
 
-export type { Project, Document, Task, DocumentKind, TaskStatus, DocumentText, Segment, Version, Comment, Activity, ActivityType, GlossaryTerm, TranslationUnit };
+export type { Project, Document, Task, DocumentKind, TaskStatus, DocumentText, Segment, Version, Comment, Activity, ActivityType, GlossaryTerm, TranslationUnit, EvaluationRun, CriteriaScore, SegmentScore, EvaluationStatus, SegmentEvalCache };
 
 // API Request/Response types
 export interface CreateProjectRequest {
@@ -198,4 +198,54 @@ export interface SaveTranslationUnitsRequest {
 export interface SaveTranslationUnitsResponse {
   saved: number;
   updated: number;
+}
+
+// Evaluation-related types
+export interface CreateEvaluationRequest {
+  rubric: EvaluationRubric;
+  model?: string;
+}
+
+export interface CreateEvaluationResponse {
+  evaluationRun: EvaluationRun;
+}
+
+export interface GetEvaluationResponse {
+  evaluationRun: EvaluationRunWithScores;
+}
+
+export interface GetEvaluationsResponse {
+  evaluationRuns: EvaluationRunWithScores[];
+}
+
+export interface EvaluationRubric {
+  criteria: Array<{
+    name: string;
+    weight: number;
+    description: string;
+  }>;
+  overallWeight: number;
+}
+
+export interface EvaluationRunWithScores extends EvaluationRun {
+  criteriaScores: CriteriaScore[];
+  segmentScores: SegmentScore[];
+}
+
+export interface EvaluationResult {
+  overallScore: number;
+  criteriaScores: Array<{
+    name: string;
+    weight: number;
+    score: number;
+    notes?: string;
+  }>;
+  segmentScores: Array<{
+    segmentIndex: number;
+    score: number;
+    flags: string[];
+    suggestedFix?: string;
+    evidence?: any;
+  }>;
+  detectedSourceLanguage?: string;
 }

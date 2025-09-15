@@ -25,16 +25,43 @@ import {
   CreateCommentResponse,
   UpdateCommentRequest,
   UpdateCommentResponse,
+  GetActivitiesResponse,
+  GetGlossaryTermsResponse,
+  CreateGlossaryTermRequest,
+  UpdateGlossaryTermRequest,
+  CreateGlossaryTermResponse,
+  UpdateGlossaryTermResponse,
+  GlossaryTerm,
+  TranslationMemoryResponse,
+  SaveTranslationUnitsRequest,
+  SaveTranslationUnitsResponse,
+  TranslationUnit,
+  CreateEvaluationRequest,
+  CreateEvaluationResponse,
+  GetEvaluationResponse,
+  GetEvaluationsResponse,
 } from '../types';
 
-const API_BASE_URL = 'http://localhost:3001/api';
+const API_BASE_URL = '/api';
 
 const apiClient = axios.create({
   baseURL: API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
   },
+  timeout: 30000, // 30 second timeout
 });
+
+// Add response interceptor for better error handling
+apiClient.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.code === 'ECONNREFUSED') {
+      console.error('Connection refused - server may be restarting');
+    }
+    return Promise.reject(error);
+  }
+);
 
 // Projects API
 export const projectsApi = {
@@ -46,6 +73,15 @@ export const projectsApi = {
 
   getById: (id: string): Promise<GetProjectResponse> =>
     apiClient.get(`/projects/${id}`).then(res => res.data),
+
+  update: (id: string, data: { name: string; title: string }): Promise<CreateProjectResponse> =>
+    apiClient.put(`/projects/${id}`, data).then(res => res.data),
+
+  updateQualityThreshold: (id: string, qualityThreshold: number): Promise<any> =>
+    apiClient.patch(`/projects/${id}/quality-threshold`, { qualityThreshold }).then(res => res.data),
+
+  delete: (id: string): Promise<void> =>
+    apiClient.delete(`/projects/${id}`).then(res => res.data),
 };
 
 // Documents API
@@ -100,6 +136,11 @@ export const tasksApi = {
   ): Promise<GetTaskResponse> =>
     apiClient
       .put(`/projects/${projectId}/tasks/${taskId}`, data)
+      .then(res => res.data),
+
+  delete: (projectId: string, taskId: string): Promise<void> =>
+    apiClient
+      .delete(`/projects/${projectId}/tasks/${taskId}`)
       .then(res => res.data),
 };
 
@@ -182,11 +223,26 @@ export const commentsApi = {
 
 // DOCX Export/Import API
 export const docxApi = {
-  exportDocx: async (taskId: string): Promise<Blob> => {
-    const response = await apiClient.get(`/tasks/${taskId}/export/docx`, {
+  exportDocx: async (taskId: string, exportType: 'target-only' | 'both-languages' | 'pure-text' = 'both-languages'): Promise<{ blob: Blob; filename: string }> => {
+    const response = await apiClient.get(`/tasks/${taskId}/export/docx?type=${exportType}`, {
       responseType: 'blob',
     });
-    return response.data;
+    
+    // Extract filename from Content-Disposition header
+    let filename = `translation-${taskId}`;
+    const contentDisposition = response.headers['content-disposition'];
+    if (contentDisposition) {
+      const filenameMatch = contentDisposition.match(/filename="([^"]+)"/);
+      if (filenameMatch) {
+        filename = filenameMatch[1];
+      }
+    } else {
+      // Fallback to extension-based filename
+      const extension = exportType === 'pure-text' ? 'txt' : 'docx';
+      filename += `.${extension}`;
+    }
+    
+    return { blob: response.data, filename };
   },
 
   importDocx: (taskId: string, file: File): Promise<any> => {
@@ -316,6 +372,29 @@ export const translationMemoryApi = {
   deleteUnit: (id: string): Promise<void> => {
     return apiClient.delete(`/translation-memory/${id}`).then(res => res.data);
   },
+};
+
+// Evaluations API
+export const evaluationsApi = {
+  create: (taskId: string, versionId: string, data: CreateEvaluationRequest): Promise<CreateEvaluationResponse> =>
+    apiClient.post(`/tasks/${taskId}/versions/${versionId}/evaluate`, data, { timeout: 120000 }).then(res => res.data),
+
+  getById: (id: string): Promise<GetEvaluationResponse> =>
+    apiClient.get(`/evaluations/${id}`).then(res => res.data),
+
+  getByVersion: (taskId: string, versionId: string): Promise<GetEvaluationsResponse> =>
+    apiClient.get(`/tasks/${taskId}/versions/${versionId}/evaluations`).then(res => res.data),
+
+  getByTask: (taskId: string): Promise<GetEvaluationsResponse> =>
+    apiClient.get(`/tasks/${taskId}/evaluations`).then(res => res.data),
+};
+
+// Apply fix API
+export const applyFixApi = {
+  applyFix: (taskId: string, segmentId: string, suggestedFix: string): Promise<any> =>
+    apiClient.patch(`/tasks/${taskId}/segments/${segmentId}/apply-fix`, { suggestedFix }).then(res => res.data),
+  reEvaluateSegment: (taskId: string, segmentId: string, options: { rubric: any; model?: string }): Promise<any> =>
+    apiClient.post(`/tasks/${taskId}/segments/${segmentId}/re-evaluate`, options, { timeout: 60000 }).then(res => res.data),
 };
 
 export default apiClient;

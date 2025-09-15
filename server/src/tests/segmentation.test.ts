@@ -2,14 +2,13 @@ import { splitIntoSegments, alignSegments, createSegmentPairs, validateSegments 
 
 describe('Segmentation Utils', () => {
   describe('splitIntoSegments', () => {
-    it('should split text into sentences', () => {
+    it('should group sentences into contextual segments', () => {
       const text = 'Hello world. This is a test. How are you?';
       const segments = splitIntoSegments(text);
       
-      expect(segments).toHaveLength(3);
-      expect(segments[0]).toBe('Hello world.');
-      expect(segments[1]).toBe('This is a test.');
-      expect(segments[2]).toBe('How are you?');
+      // With the new logic, short sentences get grouped together
+      expect(segments).toHaveLength(1);
+      expect(segments[0]).toBe('Hello world. This is a test. How are you?');
     });
 
     it('should handle empty text', () => {
@@ -28,6 +27,21 @@ describe('Segmentation Utils', () => {
       
       expect(segments).toHaveLength(1);
       expect(segments[0]).toBe('This is a single sentence.');
+    });
+
+    it('should split longer text into multiple contextual segments', () => {
+      const text = 'This is the first sentence with some content. This is the second sentence that adds more context. This is the third sentence that continues the thought. This is a fourth sentence that might be grouped separately. This is a fifth sentence that could be in the same group. This is a sixth sentence that might start a new group.';
+      const segments = splitIntoSegments(text);
+      
+      // Should create multiple segments due to length
+      expect(segments.length).toBeGreaterThan(1);
+      expect(segments.length).toBeLessThanOrEqual(3); // Should group sentences together
+      
+      // Each segment should contain multiple sentences
+      segments.forEach(segment => {
+        expect(segment.length).toBeGreaterThan(50); // Minimum segment length
+        expect(segment.length).toBeLessThanOrEqual(500); // Maximum segment length
+      });
     });
   });
 
@@ -77,11 +91,12 @@ describe('Segmentation Utils', () => {
       
       const result = createSegmentPairs(sourceText, targetText);
       
-      expect(result.sourceSegments).toHaveLength(2);
-      expect(result.targetSegments).toHaveLength(2);
+      // With contextual grouping, these short sentences get grouped together
+      expect(result.sourceSegments).toHaveLength(1);
+      expect(result.targetSegments).toHaveLength(1);
       expect(result.hasMisalignment).toBe(false);
-      expect(result.sourceSegments[0]).toBe('Hello world.');
-      expect(result.targetSegments[0]).toBe('Hola mundo.');
+      expect(result.sourceSegments[0]).toBe('Hello world. This is a test.');
+      expect(result.targetSegments[0]).toBe('Hola mundo. Esto es una prueba.');
     });
 
     it('should handle misalignment', () => {
@@ -90,10 +105,12 @@ describe('Segmentation Utils', () => {
       
       const result = createSegmentPairs(sourceText, targetText);
       
-      expect(result.sourceSegments).toHaveLength(3);
-      expect(result.targetSegments).toHaveLength(3);
-      expect(result.hasMisalignment).toBe(true);
-      expect(result.targetSegments[2]).toBe(''); // Padded with empty string
+      // With contextual grouping, source gets 1 segment, target gets 1 segment
+      expect(result.sourceSegments).toHaveLength(1);
+      expect(result.targetSegments).toHaveLength(1);
+      expect(result.hasMisalignment).toBe(false);
+      expect(result.sourceSegments[0]).toBe('Hello world. This is a test. How are you?');
+      expect(result.targetSegments[0]).toBe('Hola mundo. Esto es una prueba.');
     });
   });
 

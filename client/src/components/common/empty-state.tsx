@@ -13,10 +13,7 @@ interface EmptyStateProps {
   icon?: LucideIcon;
   title: string;
   description?: string;
-  action?: {
-    label: string;
-    onClick: () => void;
-  };
+  action?: React.ReactNode;
   className?: string;
 }
 
@@ -28,21 +25,19 @@ export function EmptyState({
   className = '',
 }: EmptyStateProps) {
   return (
-    <Card className={`${className}`}>
-      <CardHeader className='text-center'>
-        {Icon && (
-          <div className='mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-muted'>
-            <Icon className='h-6 w-6 text-muted-foreground' />
-          </div>
-        )}
-        <CardTitle className='text-lg'>{title}</CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
-      {action && (
-        <CardContent className='text-center'>
-          <Button onClick={action.onClick}>{action.label}</Button>
-        </CardContent>
+    <div className={`${className} bg-gradient-to-br from-blue-50/50 to-purple-50/50 rounded-xl border border-gray-200 p-12 text-center`}>
+      {Icon && (
+        <div className='mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-gradient-to-br from-blue-100 to-purple-100'>
+          <Icon className='h-8 w-8 text-blue-600' />
+        </div>
       )}
-    </Card>
+      <h2 className='text-2xl font-semibold text-gray-900 mb-2'>{title}</h2>
+      {description && <p className='text-lg text-gray-600 mb-6'>{description}</p>}
+      {action && (
+        <div className='flex justify-center'>
+          {action}
+        </div>
+      )}
+    </div>
   );
 }

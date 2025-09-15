@@ -28,6 +28,7 @@ export default function GlossaryHighlighter({
   const [hoveredTerm, setHoveredTerm] = useState<GlossaryTerm | null>(null);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
 
+
   useEffect(() => {
     const findHighlights = async () => {
       try {
@@ -128,29 +129,33 @@ export default function GlossaryHighlighter({
   return (
     <div className={`relative ${className}`}>
       <span>
-        {highlights.map((segment, index) => (
-          <span key={index}>
-            {segment.isHighlighted ? (
-              <span
-                className='bg-yellow-200 cursor-help border-b-2 border-yellow-400'
-                onMouseEnter={e =>
-                  segment.term && handleMouseEnter(segment.term, e)
-                }
-                onMouseLeave={handleMouseLeave}
-                onMouseMove={handleMouseMove}
-                title={
-                  segment.term
-                    ? `${segment.term.sourceTerm} → ${segment.term.targetTerm}`
-                    : ''
-                }
-              >
-                {segment.text}
-              </span>
-            ) : (
-              segment.text
-            )}
-          </span>
-        ))}
+        {highlights.length > 0 ? (
+          highlights.map((segment, index) => (
+            <span key={index}>
+              {segment.isHighlighted ? (
+                <span
+                  className='bg-yellow-200 cursor-help border-b-2 border-yellow-400'
+                  onMouseEnter={e =>
+                    segment.term && handleMouseEnter(segment.term, e)
+                  }
+                  onMouseLeave={handleMouseLeave}
+                  onMouseMove={handleMouseMove}
+                  title={
+                    segment.term
+                      ? `${segment.term.sourceTerm} → ${segment.term.targetTerm}`
+                      : ''
+                  }
+                >
+                  {segment.text}
+                </span>
+              ) : (
+                segment.text
+              )}
+            </span>
+          ))
+        ) : (
+          <span>{text || ''}</span>
+        )}
       </span>
 
       {/* Tooltip */}

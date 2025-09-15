@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card';
 
 interface ErrorStateProps {
+  error?: Error | null;
   title?: string;
   description?: string;
   onRetry?: () => void;
@@ -17,11 +18,13 @@ interface ErrorStateProps {
 }
 
 export function ErrorState({
+  error,
   title = 'Something went wrong',
   description = 'An error occurred while loading this content. Please try again.',
   onRetry,
   className = '',
 }: ErrorStateProps) {
+  const errorMessage = error?.message || description;
   return (
     <Card className={`${className}`}>
       <CardHeader className='text-center'>
@@ -29,7 +32,7 @@ export function ErrorState({
           <AlertTriangle className='h-6 w-6 text-destructive' />
         </div>
         <CardTitle className='text-lg text-destructive'>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
+        <CardDescription>{errorMessage}</CardDescription>
       </CardHeader>
       {onRetry && (
         <CardContent className='text-center'>

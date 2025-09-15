@@ -91,6 +91,63 @@ router.get('/:id', async (req, res, next) => {
         next(error);
     }
 });
+// DELETE /api/projects/:id - Delete project
+router.delete('/:id', async (req, res, next) => {
+    try {
+        const prisma = req.prisma;
+        const { id } = req.params;
+        // Check if project exists
+        const project = await prisma.project.findUnique({
+            where: { id },
+            include: {
+                documents: true,
+                tasks: true,
+            },
+        });
+        if (!project) {
+            throw (0, errorHandler_1.createError)('Project not found', 404);
+        }
+        // Delete project and all related data in a transaction
+        await prisma.$transaction(async (tx) => {
+            // Delete all segments first (they reference documents)
+            await tx.segment.deleteMany({
+                where: {
+                    document: {
+                        projectId: id,
+                    },
+                },
+            });
+            // Delete all document texts
+            await tx.documentText.deleteMany({
+                where: {
+                    document: {
+                        projectId: id,
+                    },
+                },
+            });
+            // Delete all documents
+            await tx.document.deleteMany({
+                where: { projectId: id },
+            });
+            // Delete all tasks
+            await tx.task.deleteMany({
+                where: { projectId: id },
+            });
+            // Delete all activities
+            await tx.activity.deleteMany({
+                where: { projectId: id },
+            });
+            // Finally delete the project
+            await tx.project.delete({
+                where: { id },
+            });
+        });
+        res.status(204).send();
+    }
+    catch (error) {
+        next(error);
+    }
+});
 // POST /api/projects/:id/documents/source - Upload source document (paste, txt, docx)
 router.post('/:id/documents/source', fileUpload_1.upload.single('file'), async (req, res, next) => {
     try {
@@ -153,7 +210,7 @@ router.post('/:id/documents/source', fileUpload_1.upload.single('file'), async (
             }
             throw (0, errorHandler_1.createError)(validation.error || 'Invalid text content', 400);
         }
-        // Create document and document text in a transaction
+        // Create document, document text, and segments in a transaction
         const result = await prisma.$transaction(async (tx) => {
             const document = await tx.document.create({
                 data: documentData,
@@ -164,7 +221,22 @@ router.post('/:id/documents/source', fileUpload_1.upload.single('file'), async (
                     text: extractedText,
                 },
             });
-            return { document, documentText };
+            // Create segments for the source document
+            const sourceSegments = (0, segmentation_1.splitIntoSegments)(extractedText);
+            const segments = [];
+            for (let i = 0; i < sourceSegments.length; i++) {
+                const segment = await tx.segment.create({
+                    data: {
+                        documentId: document.id,
+                        index: i,
+                        sourceText: sourceSegments[i],
+                        targetText: null,
+                    },
+                });
+                segments.push(segment);
+            }
+            console.log(`📝 Created ${segments.length} source segments for pasted text`);
+            return { document, documentText, segments };
         });
         const response = {
             document: {
@@ -273,7 +345,16 @@ router.get('/:id/tasks/:taskId', async (req, res, next) => {
         if (!task) {
             throw (0, errorHandler_1.createError)('Task not found', 404);
         }
-        const formattedTask = formatTask(task);
+        // Auto-update status from NEW to IN_REVIEW when task is first viewed
+        let updatedTask = task;
+        if (task.status === 'NEW') {
+            updatedTask = await prisma.task.update({
+                where: { id: taskId },
+                data: { status: 'IN_REVIEW' },
+            });
+            console.log(`🔄 Auto-updated task ${taskId} status from NEW to IN_REVIEW`);
+        }
+        const formattedTask = formatTask(updatedTask);
         const response = { task: formattedTask };
         res.json(response);
     }
@@ -308,6 +389,85 @@ router.put('/:id/tasks/:taskId', async (req, res, next) => {
             assignees: JSON.parse(updatedTask.assignees),
         };
         res.json({ task: taskWithAssignees });
+    }
+    catch (error) {
+        next(error);
+    }
+});
+// DELETE /api/projects/:id/tasks/:taskId - Delete task
+router.delete('/:id/tasks/:taskId', async (req, res, next) => {
+    try {
+        const prisma = req.prisma;
+        const { id, taskId } = req.params;
+        // Verify project exists
+        const project = await prisma.project.findUnique({
+            where: { id },
+        });
+        if (!project) {
+            throw (0, errorHandler_1.createError)('Project not found', 404);
+        }
+        // Check if task exists and belongs to this project
+        const task = await prisma.task.findFirst({
+            where: {
+                id: taskId,
+                projectId: id,
+            },
+        });
+        if (!task) {
+            throw (0, errorHandler_1.createError)('Task not found', 404);
+        }
+        // Delete task and all related data in a transaction
+        await prisma.$transaction(async (tx) => {
+            // Delete all segments for target documents of this task's language
+            await tx.segment.deleteMany({
+                where: {
+                    document: {
+                        projectId: id,
+                        kind: 'TARGET',
+                        language: task.language,
+                    },
+                },
+            });
+            // Delete document texts for target documents
+            await tx.documentText.deleteMany({
+                where: {
+                    document: {
+                        projectId: id,
+                        kind: 'TARGET',
+                        language: task.language,
+                    },
+                },
+            });
+            // Delete target documents for this language
+            await tx.document.deleteMany({
+                where: {
+                    projectId: id,
+                    kind: 'TARGET',
+                    language: task.language,
+                },
+            });
+            // Delete all comments for this task
+            await tx.comment.deleteMany({
+                where: { taskId },
+            });
+            // Delete all activities for this task
+            await tx.activity.deleteMany({
+                where: { taskId },
+            });
+            // Delete all evaluation runs for this task
+            await tx.evaluationRun.deleteMany({
+                where: { taskId },
+            });
+            // Delete all versions for this task
+            await tx.version.deleteMany({
+                where: { taskId },
+            });
+            // Finally delete the task
+            await tx.task.delete({
+                where: { id: taskId },
+            });
+        });
+        res.status(204).send();
     }
     catch (error) {
         next(error);
@@ -350,19 +510,36 @@ router.post('/:id/translate', async (req, res, next) => {
         // Process each destination language
         for (const destLanguage of destLanguages) {
             try {
-                // Translate text
-                const translationResult = await translationService_1.translationService.translateText(sourceText, destLanguage, sourceLanguage === 'auto' ? undefined : sourceLanguage);
-                if (!translationResult.success) {
-                    errors.push({
-                        language: destLanguage,
-                        error: translationResult.error || 'Translation failed',
-                    });
-                    continue;
+                // Split source text into segments first
+                const sourceSegments = (0, segmentation_1.splitIntoSegments)(sourceText);
+                console.log(`Translating ${sourceSegments.length} segments to ${destLanguage}`);
+                // Translate each segment individually to ensure proper alignment
+                const targetSegments = [];
+                let detectedLanguageFromFirstSegment;
+                for (let i = 0; i < sourceSegments.length; i++) {
+                    const segment = sourceSegments[i];
+                    console.log(`Translating segment ${i + 1}/${sourceSegments.length}: "${segment.substring(0, 50)}..."`);
+                    const segmentTranslationResult = await translationService_1.translationService.translateText(segment, destLanguage, sourceLanguage === 'auto' ? undefined : sourceLanguage);
+                    if (!segmentTranslationResult.success) {
+                        console.error(`Failed to translate segment ${i + 1}:`, segmentTranslationResult.error);
+                        targetSegments.push(''); // Add empty string for failed translation
+                    }
+                    else {
+                        targetSegments.push(segmentTranslationResult.translatedText);
+                        // Capture detected language from first successful translation if auto mode
+                        if (sourceLanguage === 'auto' && !detectedLanguageFromFirstSegment && segmentTranslationResult.detectedLanguage) {
+                            detectedLanguageFromFirstSegment = segmentTranslationResult.detectedLanguage;
+                        }
+                    }
                 }
                 // Capture detected language from first translation if auto mode
-                if (sourceLanguage === 'auto' && !detectedLanguage && translationResult.detectedLanguage) {
-                    detectedLanguage = translationResult.detectedLanguage;
+                if (sourceLanguage === 'auto' && !detectedLanguage && detectedLanguageFromFirstSegment) {
+                    detectedLanguage = detectedLanguageFromFirstSegment;
                 }
+                // Create segment pairs with proper 1:1 alignment
+                const segmentPairs = (0, segmentation_1.createSegmentPairsFromSegments)(sourceSegments, targetSegments);
+                // Combine all target segments into full text for document storage
+                const fullTranslatedText = targetSegments.join('\n\n');
                 // Create or update TARGET document and task in a transaction
                 const result = await prisma.$transaction(async (tx) => {
                     // Find existing TARGET document
@@ -394,7 +571,7 @@ router.post('/:id/translate', async (req, res, next) => {
                         await tx.documentText.update({
                             where: { documentId: targetDocument.id },
                             data: {
-                                text: translationResult.translatedText,
+                                text: fullTranslatedText,
                             },
                         });
                     }
@@ -402,12 +579,10 @@ router.post('/:id/translate', async (req, res, next) => {
                         await tx.documentText.create({
                             data: {
                                 documentId: targetDocument.id,
-                                text: translationResult.translatedText,
+                                text: fullTranslatedText,
                             },
                         });
                     }
-                    // Create segments from source and target text
-                    const segmentPairs = (0, segmentation_1.createSegmentPairs)(sourceText, translationResult.translatedText);
                     // Update document with misalignment flag
                     await tx.document.update({
                         where: { id: targetDocument.id },
@@ -444,7 +619,7 @@ router.post('/:id/translate', async (req, res, next) => {
                         task = await tx.task.update({
                             where: { id: task.id },
                             data: {
-                                status: 'MT_DONE',
+                                status: 'NEW',
                             },
                         });
                     }
@@ -453,7 +628,7 @@ router.post('/:id/translate', async (req, res, next) => {
                             data: {
                                 projectId: id,
                                 language: destLanguage,
-                                status: 'MT_DONE',
+                                status: 'NEW',
                                 assignees: '[]',
                             },
                         });
@@ -462,7 +637,7 @@ router.post('/:id/translate', async (req, res, next) => {
                         language: destLanguage,
                         taskId: task.id,
                         documentId: targetDocument.id,
-                        translatedText: translationResult.translatedText,
+                        translatedText: fullTranslatedText,
                         segmentsCreated: segments.length,
                         hasMisalignment: segmentPairs.hasMisalignment,
                         success: true,
@@ -495,7 +670,7 @@ router.post('/:id/translate', async (req, res, next) => {
             .map(result => activityService.createActivity('system', // TODO: Get from auth
         id, 'INVITED', {
             language: result.language,
-            status: 'MT_DONE',
+            status: 'NEW',
         }, result.taskId)));
         res.json({
             results,
@@ -508,6 +683,34 @@ router.post('/:id/translate', async (req, res, next) => {
     }
     catch (error) {
         next(error);
+    }
+});
+// PATCH /api/projects/:id/quality-threshold - Update quality threshold and daily eval limit
+router.patch('/projects/:id/quality-threshold', async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { qualityThreshold, dailyEvalLimit } = req.body;
+        if (qualityThreshold !== undefined && (typeof qualityThreshold !== 'number' || qualityThreshold < 0 || qualityThreshold > 100)) {
+            return res.status(400).json({ error: 'Quality threshold must be a number between 0 and 100' });
+        }
+        if (dailyEvalLimit !== undefined && (typeof dailyEvalLimit !== 'number' || dailyEvalLimit < 1 || dailyEvalLimit > 1000)) {
+            return res.status(400).json({ error: 'Daily evaluation limit must be a number between 1 and 1000' });
+        }
+        const prisma = req.prisma;
+        const updateData = {};
+        if (qualityThreshold !== undefined)
+            updateData.qualityThreshold = qualityThreshold;
+        if (dailyEvalLimit !== undefined)
+            updateData.dailyEvalLimit = dailyEvalLimit;
+        const project = await prisma.project.update({
+            where: { id },
+            data: updateData,
+        });
+        res.json({ success: true, project });
+    }
+    catch (error) {
+        console.error('Error updating quality threshold:', error);
+        next((0, errorHandler_1.createError)('Failed to update quality threshold', 500));
     }
 });
 exports.default = router;

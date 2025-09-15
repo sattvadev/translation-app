@@ -284,6 +284,72 @@ export interface TranslationMemoryMatch {
   approved: boolean;
 }
 
+// Evaluation-related types
+export interface EvaluationRun {
+  id: string;
+  taskId: string;
+  versionId: string;
+  status: 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
+  overallScore: number | null;
+  detectedSourceLanguage: string | null;
+  llmModel: string;
+  rubric: EvaluationRubric;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  error: string | null;
+}
+
+export interface CriteriaScore {
+  id: string;
+  evaluationRunId: string;
+  name: string;
+  weight: number;
+  score: number;
+  notes: string | null;
+}
+
+export interface SegmentScore {
+  id: string;
+  evaluationRunId: string;
+  segmentIndex: number;
+  score: number;
+  flags: string[];
+  suggestedFix: string | null;
+  evidence: any | null;
+}
+
+export interface EvaluationRubric {
+  criteria: Array<{
+    name: string;
+    weight: number;
+    description: string;
+  }>;
+  overallWeight: number;
+}
+
+export interface EvaluationRunWithScores extends EvaluationRun {
+  criteriaScores: CriteriaScore[];
+  segmentScores: SegmentScore[];
+}
+
+export interface CreateEvaluationRequest {
+  rubric: EvaluationRubric;
+  model?: string;
+}
+
+export interface CreateEvaluationResponse {
+  evaluationRun: EvaluationRun;
+}
+
+export interface GetEvaluationResponse {
+  evaluationRun: EvaluationRunWithScores;
+}
+
+export interface GetEvaluationsResponse {
+  evaluationRuns: EvaluationRunWithScores[];
+}
+
 export interface TranslationMemoryResponse {
   exactMatches: TranslationMemoryMatch[];
   fuzzyMatches: TranslationMemoryMatch[];

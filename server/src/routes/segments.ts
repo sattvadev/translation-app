@@ -327,6 +327,29 @@ router.get('/:id/export/docx', async (req: Request, res: Response, next: NextFun
   try {
     const prisma = (req as any).prisma as PrismaClient;
     const { id: taskId } = req.params;
+    const { type = 'both-languages' } = req.query; // 'target-only', 'both-languages', or 'pure-text'
+    console.log(`🔍 Export request - type: ${type}, query:`, req.query);
+
+    // Try DOCX instrumentation first (preserves original Word formatting)
+    try {
+      const { enhanceDocxExport } = await import('../lib/docx-instrumentation/integration');
+      const enhancement = await enhanceDocxExport(taskId, type as any, prisma);
+      
+      if (enhancement.enhanced && enhancement.result) {
+        console.log('✅ Using DOCX instrumentation for formatting preservation');
+        
+        // Set appropriate content type and filename
+        const isTextFile = type === 'pure-text';
+        const contentType = isTextFile ? 'text/plain' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        
+        res.setHeader('Content-Type', contentType);
+        res.setHeader('Content-Disposition', `attachment; filename="${enhancement.result.filename}"`);
+        res.send(enhancement.result.buffer);
+        return;
+      }
+    } catch (error) {
+      console.log('📦 DOCX instrumentation not available, using standard export');
+    }
 
     // Get task with project information
     const task = await prisma.task.findUnique({
@@ -344,11 +367,13 @@ router.get('/:id/export/docx', async (req: Request, res: Response, next: NextFun
       throw createError('Task not found', 404);
     }
 
-    // Get all segments for this task
+    // Get segments only from the current task's target document
     const segments = await prisma.segment.findMany({
       where: {
         document: {
           projectId: task.projectId,
+          kind: 'TARGET',
+          language: task.language,
         },
       },
       orderBy: { index: 'asc' },
@@ -361,53 +386,69 @@ router.get('/:id/export/docx', async (req: Request, res: Response, next: NextFun
     // Get the next version number
     const nextVersionNumber = (task.versions[0]?.number || 0) + 1;
 
-    // Create table rows for segments
+    // Create table rows for segments based on export type
     const tableRows = segments.map((segment) => {
-      return new TableRow({
-        children: [
-          new TableCell({
-            children: [
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: `SEG:${segment.id}`,
-                    size: 20,
-                    color: '666666',
-                  }),
-                ],
-              }),
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: segment.sourceText,
-                    size: 24,
-                  }),
-                ],
-              }),
-            ],
-            width: {
-              size: 50,
-              type: WidthType.PERCENTAGE,
-            },
-          }),
-          new TableCell({
-            children: [
-              new Paragraph({
-                children: [
-                  new TextRun({
-                    text: segment.targetText || '',
-                    size: 24,
-                  }),
-                ],
-              }),
-            ],
-            width: {
-              size: 50,
-              type: WidthType.PERCENTAGE,
-            },
-          }),
-        ],
-      });
+      if (type === 'target-only') {
+        // Export only target text
+        return new TableRow({
+          children: [
+            new TableCell({
+              children: [
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: segment.targetText || '',
+                      size: 24,
+                    }),
+                  ],
+                }),
+              ],
+              width: {
+                size: 100,
+                type: WidthType.PERCENTAGE,
+              },
+            }),
+          ],
+        });
+      } else {
+        // Export both source and target text (default)
+        return new TableRow({
+          children: [
+            new TableCell({
+              children: [
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: segment.sourceText,
+                      size: 24,
+                    }),
+                  ],
+                }),
+              ],
+              width: {
+                size: 50,
+                type: WidthType.PERCENTAGE,
+              },
+            }),
+            new TableCell({
+              children: [
+                new Paragraph({
+                  children: [
+                    new TextRun({
+                      text: segment.targetText || '',
+                      size: 24,
+                    }),
+                  ],
+                }),
+              ],
+              width: {
+                size: 50,
+                type: WidthType.PERCENTAGE,
+              },
+            }),
+          ],
+        });
+      }
     });
 
     // Create the document
@@ -437,7 +478,9 @@ router.get('/:id/export/docx', async (req: Request, res: Response, next: NextFun
             new Paragraph({
               children: [
                 new TextRun({
-                  text: 'Instructions: Edit the target text in the right column. Do not modify the SEG: markers.',
+                  text: type === 'target-only' 
+                    ? `Instructions: Edit the ${task.language} translation text as needed.`
+                    : 'Instructions: Edit the target text in the right column as needed.',
                   size: 20,
                   color: '666666',
                 }),
@@ -450,7 +493,25 @@ router.get('/:id/export/docx', async (req: Request, res: Response, next: NextFun
               },
               rows: [
                 new TableRow({
-                  children: [
+                  children: type === 'target-only' ? [
+                    new TableCell({
+                      children: [
+                        new Paragraph({
+                          children: [
+                            new TextRun({
+                              text: `${task.language.toUpperCase()} Translation`,
+                              bold: true,
+                              size: 24,
+                            }),
+                          ],
+                        }),
+                      ],
+                      width: {
+                        size: 100,
+                        type: WidthType.PERCENTAGE,
+                      },
+                    }),
+                  ] : [
                     new TableCell({
                       children: [
                         new Paragraph({
@@ -494,6 +555,23 @@ router.get('/:id/export/docx', async (req: Request, res: Response, next: NextFun
         },
       ],
     });
+
+    // Handle pure text export
+    if (type === 'pure-text') {
+      console.log(`📝 Exporting as pure text - ${segments.length} segments`);
+      // Create plain text content - always export only target text for pure text
+      const textContent = segments.map(segment => segment.targetText || '').join('\n\n');
+
+      // Set headers for text download
+      const fileName = `${task.project.name}-${task.language}-v${nextVersionNumber}.txt`;
+      console.log(`📝 Sending TXT file: ${fileName}`);
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+      res.setHeader('Content-Length', Buffer.byteLength(textContent, 'utf8'));
+
+      res.send(textContent);
+      return;
+    }
 
     // Generate the DOCX buffer
     const buffer = await Packer.toBuffer(doc);
@@ -671,6 +749,148 @@ router.post('/:id/import/docx', upload.single('file'), async (req: Request, res:
     });
   } catch (error) {
     next(error);
+  }
+});
+
+// PATCH /api/tasks/:taskId/segments/:segmentId/apply-fix - Apply suggested fix to a segment
+router.patch('/:taskId/segments/:segmentId/apply-fix', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { taskId, segmentId } = req.params;
+    const { suggestedFix } = req.body;
+
+    if (!suggestedFix) {
+      return res.status(400).json({ error: 'Suggested fix is required' });
+    }
+
+    const prisma = (req as any).prisma as PrismaClient;
+
+    // Validate that the task exists
+    const task = await prisma.task.findUnique({
+      where: { id: taskId },
+    });
+
+    if (!task) {
+      return res.status(404).json({ error: 'Task not found' });
+    }
+
+    // Find the target document for this task's language
+    const targetDocument = await prisma.document.findFirst({
+      where: {
+        projectId: task.projectId,
+        kind: 'TARGET',
+        language: task.language,
+      },
+    });
+
+    if (!targetDocument) {
+      return res.status(404).json({ error: 'Target document not found for this task' });
+    }
+
+    // Validate that the segment exists and belongs to the target document
+    const segment = await prisma.segment.findUnique({
+      where: { 
+        id: segmentId,
+        documentId: targetDocument.id,
+      },
+    });
+
+    if (!segment) {
+      return res.status(404).json({ error: 'Segment not found' });
+    }
+
+    // Get the latest version for this document
+    const latestVersion = await prisma.version.findFirst({
+      where: { documentId: targetDocument.id },
+      orderBy: { createdAt: 'desc' },
+    });
+    
+    // If no version exists, we'll create the first version (version 1)
+    const nextVersionNumber = latestVersion ? latestVersion.number + 1 : 1;
+
+    // Get the latest evaluation to find the specific problematic text
+    const latestEvaluation = await prisma.evaluationRun.findFirst({
+      where: { taskId },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    let updatedTargetText = segment.targetText;
+    
+    if (latestEvaluation) {
+      // Get the segment score for this specific segment
+      const segmentScore = await prisma.segmentScore.findFirst({
+        where: { 
+          evaluationRunId: latestEvaluation.id,
+          segmentIndex: segment.index 
+        },
+      });
+      if (segmentScore) {
+        const evidence = segmentScore.evidence ? JSON.parse(segmentScore.evidence) : null;
+        
+          if (evidence?.error_spans?.target && segmentScore.suggestedFix) {
+            // Replace only the problematic text with the suggested fix
+            const problematicText = evidence.error_spans.target;
+            const fixText = segmentScore.suggestedFix;
+            
+            // Use the suggested fix from the request if provided, otherwise use the one from evaluation
+            const finalFix = suggestedFix || fixText;
+            
+            // Replace the problematic text with the fix
+            updatedTargetText = (segment.targetText || '').replace(problematicText, finalFix);
+            
+          } else {
+            // Fallback: if no specific error spans, replace the entire text (old behavior)
+            updatedTargetText = suggestedFix;
+          }
+        } else {
+          // Fallback: if no segment score, replace the entire text (old behavior)
+          updatedTargetText = suggestedFix;
+        }
+      } else {
+        // Fallback: if no evaluation data, replace the entire text (old behavior)
+        updatedTargetText = suggestedFix;
+      }
+
+    // Update the segment with the granular fix
+    const updatedSegment = await prisma.segment.update({
+      where: { id: segmentId },
+      data: {
+        targetText: updatedTargetText,
+      },
+    });
+
+    // Create a new version with the updated segment
+    const newVersion = await prisma.version.create({
+      data: {
+        taskId: taskId,
+        documentId: targetDocument.id,
+        number: nextVersionNumber,
+        createdBy: 'system', // TODO: Get from auth
+        summary: `Applied suggested fix to segment ${segment.index}`,
+      },
+    });
+
+    // Log activity
+    const activityService = new ActivityService(prisma);
+    await activityService.createActivity(
+      'system', // actor
+      task.projectId,
+      'VERSION_CREATED',
+      {
+        segmentId,
+        suggestedFix,
+        previousText: segment.targetText,
+      },
+      taskId
+    );
+
+    res.json({
+      success: true,
+      segment: updatedSegment,
+      newVersion: newVersion,
+    });
+  } catch (error) {
+    console.error('Error applying fix:', error);
+    next(createError('Failed to apply fix', 500));
   }
 });
 

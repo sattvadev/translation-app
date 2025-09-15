@@ -7,11 +7,15 @@ import { Comment, CommentWithReplies, CreateCommentRequest } from '../types';
 interface CommentsPanelProps {
   taskId: string;
   currentUser: string;
+  projectId: string;
+  language: string;
 }
 
 export default function CommentsPanel({
   taskId,
   currentUser,
+  projectId,
+  language,
 }: CommentsPanelProps) {
   const [newCommentText, setNewCommentText] = useState('');
   const [replyingTo, setReplyingTo] = useState<string | null>(null);

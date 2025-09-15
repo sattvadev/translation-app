@@ -12,31 +12,36 @@ interface Breadcrumb {
 
 interface EditorPageProps {
   title: string;
-  breadcrumbs: Breadcrumb[];
+  breadcrumbs?: Breadcrumb[];
   toolbarActions?: React.ReactNode;
   leftPane: React.ReactNode;
   rightPane: React.ReactNode;
   summary?: React.ReactNode;
   children?: React.ReactNode;
+  leftPaneRef?: React.RefObject<HTMLDivElement>;
+  rightPaneRef?: React.RefObject<HTMLDivElement>;
 }
 
 export function EditorPage({
   title,
-  breadcrumbs,
+  breadcrumbs = [],
   toolbarActions,
   leftPane,
   rightPane,
   summary,
   children,
+  leftPaneRef,
+  rightPaneRef,
 }: EditorPageProps) {
   return (
     <div className='min-h-screen bg-background'>
-      <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8'>
+      <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4'>
         {/* Header */}
-        <div className='mb-8'>
+        <div className='mb-6'>
           {/* Breadcrumbs */}
-          <nav className='flex items-center space-x-2 text-sm text-muted-foreground mb-4'>
-            {breadcrumbs.map((breadcrumb, index) => (
+          {breadcrumbs && breadcrumbs.length > 0 && (
+            <nav className='flex items-center space-x-2 text-sm text-muted-foreground mb-4'>
+              {breadcrumbs.map((breadcrumb, index) => (
               <React.Fragment key={breadcrumb.href}>
                 {index === 0 ? (
                   <Link
@@ -59,7 +64,8 @@ export function EditorPage({
                 )}
               </React.Fragment>
             ))}
-          </nav>
+            </nav>
+          )}
 
           {/* Sticky Header */}
           <Card className='sticky top-4 z-10'>
@@ -78,13 +84,21 @@ export function EditorPage({
           </Card>
         </div>
 
-        {/* Two Column Layout */}
-        <div className='grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8'>
+        {/* Two Column Layout with Better Scrolling */}
+        <div className='grid grid-cols-1 xl:grid-cols-2 gap-8 mb-8'>
           {/* Left Pane */}
-          <div className='space-y-4'>{leftPane}</div>
+          <div className='flex flex-col h-[calc(100vh-300px)]'>
+            <div ref={leftPaneRef} className='flex-1 overflow-y-auto pr-2 space-y-4 scroll-smooth'>
+              {leftPane}
+            </div>
+          </div>
 
           {/* Right Pane */}
-          <div className='space-y-4'>{rightPane}</div>
+          <div className='flex flex-col h-[calc(100vh-300px)]'>
+            <div ref={rightPaneRef} className='flex-1 overflow-y-auto pr-2 space-y-4 scroll-smooth'>
+              {rightPane}
+            </div>
+          </div>
         </div>
 
         {/* Summary Section */}

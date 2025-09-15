@@ -11,16 +11,19 @@ datasource db {
 }
 
 model Project {
-  id        String     @id @default(uuid())
-  name      String
-  title     String
-  createdAt DateTime   @default(now())
-  updatedAt DateTime   @updatedAt
-  documents Document[]
-  tasks     Task[]
-  activities Activity[]
-  glossaryTerms GlossaryTerm[]
-  translationUnits TranslationUnit[]
+  id                String     @id @default(uuid())
+  name              String
+  title             String
+  qualityThreshold  Int        @default(80)
+  dailyEvalLimit    Int        @default(10)  // Daily evaluation limit per project
+  createdAt         DateTime   @default(now())
+  updatedAt         DateTime   @updatedAt
+  documents         Document[]
+  tasks             Task[]
+  activities        Activity[]
+  glossaryTerms     GlossaryTerm[]
+  translationUnits  TranslationUnit[]
+  contentDocuments  ContentDocument[]
 }
 
 model Document {
@@ -58,6 +61,7 @@ model Task {
   versions  Version[]
   comments  Comment[]
   activities Activity[]
+  evaluationRuns EvaluationRun[]
 }
 
 model Segment {
@@ -82,6 +86,7 @@ model Version {
   summary    String?
   task       Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  evaluationRuns EvaluationRun[]
   
   @@unique([taskId, number])
 }
@@ -160,4 +165,125 @@ model TranslationUnit {
   @@unique([projectId, sourceSegment, language])
   @@index([projectId, language])
   @@index([sourceSegment, language])
+}
+
+model EvaluationRun {
+  id                     String           @id @default(uuid())
+  taskId                 String
+  versionId              String?
+  status                 EvaluationStatus @default(QUEUED)
+  overallScore           Int?
+  detectedSourceLanguage String?
+  llmModel               String
+  rubric                 String           // JSON string
+  createdAt              DateTime         @default(now())
+  startedAt              DateTime?
+  finishedAt             DateTime?
+  error                  String?
+  usageData              String?          // JSON string for token usage and cost data
+  task                   Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  version                Version?         @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  criteriaScores         CriteriaScore[]
+  segmentScores          SegmentScore[]
+
+  @@index([taskId])
+  @@index([versionId])
+  @@index([status])
+}
+
+model CriteriaScore {
+  id              String         @id @default(uuid())
+  evaluationRunId String
+  name            String
+  weight          Int
+  score           Int
+  notes           String?
+  evaluationRun   EvaluationRun  @relation(fields: [evaluationRunId], references: [id], onDelete: Cascade)
+
+  @@index([evaluationRunId])
+}
+
+model SegmentScore {
+  id              String         @id @default(uuid())
+  evaluationRunId String
+  segmentIndex    Int
+  score           Int
+  flags           String         @default("[]") // JSON string array
+  suggestedFix    String?
+  evidence        String?        // JSON string
+  evaluationRun   EvaluationRun  @relation(fields: [evaluationRunId], references: [id], onDelete: Cascade)
+
+  @@index([evaluationRunId])
+  @@index([segmentIndex])
+}
+
+model SegmentEvalCache {
+  id           String   @id @default(uuid())
+  sourceHash   String   // Hash of source text
+  targetHash   String   // Hash of target text
+  model        String   // LLM model used
+  rubricHash   String   // Hash of rubric configuration
+  response     String   // JSON response from LLM
+  score        Float    // Overall segment score
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([sourceHash, targetHash, model, rubricHash])
+  @@index([sourceHash])
+  @@index([targetHash])
+  @@index([model])
+}
+
+enum EvaluationStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+// Content Editor Models
+model ContentDocument {
+  id          String   @id @default(uuid())
+  title       String
+  content     String
+  language    String   @default("en")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdBy   String   @default("system")
+  projectId   String
+  isPublished Boolean  @default(false)
+  metadata    String   @default("{}")
+  
+  project      Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  translations ContentTranslation[]
+  versions     ContentVersion[]
+}
+
+model ContentTranslation {
+  id              String   @id @default(uuid())
+  documentId      String
+  sourceText      String
+  targetText      String
+  sourceLanguage  String
+  targetLanguage  String
+  positionStart   Int
+  positionEnd     Int
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  createdBy       String   @default("system")
+  isApproved      Boolean  @default(false)
+  
+  document ContentDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+}
+
+model ContentVersion {
+  id             String   @id @default(uuid())
+  documentId     String
+  versionNumber  Int
+  content        String
+  changeSummary  String?
+  createdAt      DateTime @default(now())
+  createdBy      String   @default("system")
+  
+  document ContentDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
 }

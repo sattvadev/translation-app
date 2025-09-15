@@ -5,6 +5,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { LoadingState } from '@/components/common/loading-state';
+import { EmptyState } from '@/components/common/empty-state';
+import { ErrorState } from '@/components/common/error-state';
 
 interface ListPageProps {
   title: string;
@@ -12,11 +15,7 @@ interface ListPageProps {
   searchPlaceholder?: string;
   searchValue?: string;
   onSearchChange?: (value: string) => void;
-  primaryAction?: {
-    label: string;
-    onClick: () => void;
-    icon?: LucideIcon;
-  };
+  primaryAction?: React.ReactNode;
   secondaryActions?: Array<{
     label: string;
     onClick: () => void;
@@ -30,7 +29,18 @@ interface ListPageProps {
       | 'destructive';
   }>;
   filters?: React.ReactNode;
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  // Data handling props
+  data?: any[];
+  isLoading?: boolean;
+  error?: Error | null;
+  renderItem?: (item: any) => React.ReactNode;
+  gridLayout?: boolean;
+  emptyState?: {
+    title: string;
+    description: string;
+    action?: React.ReactNode;
+  };
   stats?: Array<{
     label: string;
     value: string | number;
@@ -48,6 +58,12 @@ export function ListPage({
   secondaryActions = [],
   filters,
   children,
+  data,
+  isLoading,
+  error,
+  renderItem,
+  gridLayout = false,
+  emptyState,
   stats = [],
 }: ListPageProps) {
   return (
@@ -55,9 +71,9 @@ export function ListPage({
       {/* Header */}
       <div className='flex flex-col space-y-4 md:flex-row md:items-center md:justify-between md:space-y-0'>
         <div>
-          <h1 className='text-3xl font-bold tracking-tight'>{title}</h1>
+          <h1 className='text-5xl font-black tracking-tight text-gray-900 mb-2'>{title}</h1>
           {description && (
-            <p className='text-muted-foreground mt-2'>{description}</p>
+            <p className='text-gray-600 text-xl font-medium'>{description}</p>
           )}
         </div>
         <div className='flex items-center space-x-2'>
@@ -74,14 +90,7 @@ export function ListPage({
               </Button>
             );
           })}
-          {primaryAction && (
-            <Button onClick={primaryAction.onClick}>
-              {primaryAction.icon && (
-                <primaryAction.icon className='mr-2 h-4 w-4' />
-              )}
-              {primaryAction.label}
-            </Button>
-          )}
+          {primaryAction}
         </div>
       </div>
 
@@ -127,7 +136,29 @@ export function ListPage({
       <Separator />
 
       {/* Content */}
-      <div className='space-y-4'>{children}</div>
+      <div className='space-y-4'>
+        {isLoading ? (
+          <LoadingState />
+        ) : error ? (
+          <ErrorState error={error} />
+        ) : data && data.length === 0 ? (
+          <EmptyState
+            title={emptyState?.title || 'No items found'}
+            description={emptyState?.description || 'Get started by creating your first item'}
+            action={emptyState?.action}
+          />
+        ) : data && renderItem ? (
+          <div className={gridLayout ? 'grid gap-4 md:grid-cols-2 lg:grid-cols-3' : 'space-y-4'}>
+            {data.map((item, index) => (
+              <div key={item.id || index}>
+                {renderItem(item)}
+              </div>
+            ))}
+          </div>
+        ) : (
+          children
+        )}
+      </div>
     </div>
   );
 }

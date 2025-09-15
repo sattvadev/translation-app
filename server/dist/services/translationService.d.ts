@@ -8,7 +8,7 @@ export interface TranslationService {
     translateText(text: string, targetLanguage: string, sourceLanguage?: string): Promise<TranslationResult>;
 }
 declare class GoogleTranslationService implements TranslationService {
-    private translate;
+    private translate?;
     constructor();
     translateText(text: string, targetLanguage: string, sourceLanguage?: string): Promise<TranslationResult>;
 }

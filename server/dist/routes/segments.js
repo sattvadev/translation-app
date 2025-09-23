@@ -304,6 +304,24 @@ router.get('/:id/export/docx', async (req, res, next) => {
         const { id: taskId } = req.params;
         const { type = 'both-languages' } = req.query; // 'target-only', 'both-languages', or 'pure-text'
         console.log(`🔍 Export request - type: ${type}, query:`, req.query);
+        // Try DOCX instrumentation first (preserves original Word formatting)
+        try {
+            const { enhanceDocxExport } = await Promise.resolve().then(() => __importStar(require('../lib/docx-instrumentation/integration')));
+            const enhancement = await enhanceDocxExport(taskId, type, prisma);
+            if (enhancement.enhanced && enhancement.result) {
+                console.log('✅ Using DOCX instrumentation for formatting preservation');
+                // Set appropriate content type and filename
+                const isTextFile = type === 'pure-text';
+                const contentType = isTextFile ? 'text/plain' : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+                res.setHeader('Content-Type', contentType);
+                res.setHeader('Content-Disposition', `attachment; filename="${enhancement.result.filename}"`);
+                res.send(enhancement.result.buffer);
+                return;
+            }
+        }
+        catch (error) {
+            console.log('📦 DOCX instrumentation not available, using standard export');
+        }
         // Get task with project information
         const task = await prisma.task.findUnique({
             where: { id: taskId },

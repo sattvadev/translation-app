@@ -17,6 +17,7 @@ const translationMemory_1 = __importDefault(require("./routes/translationMemory"
 const evaluations_1 = __importDefault(require("./routes/evaluations"));
 const settings_1 = __importDefault(require("./routes/settings"));
 const docxInstrumentation_1 = __importDefault(require("./routes/docxInstrumentation"));
+const content_1 = __importDefault(require("./routes/content"));
 // Evaluation routes loaded with error handling
 const errorHandler_1 = require("./middleware/errorHandler");
 dotenv_1.default.config();
@@ -54,6 +55,7 @@ app.use('/api/glossary', glossary_1.default);
 app.use('/api/projects', translationMemory_1.default);
 app.use('/api/translation-memory', translationMemory_1.default);
 app.use('/api/docx-instrumentation', docxInstrumentation_1.default);
+app.use('/api', content_1.default);
 // Evaluation routes registered
 // Health check
 app.get('/api/health', (req, res) => {
